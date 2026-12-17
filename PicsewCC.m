@@ -85,14 +85,15 @@ static void PCWOpenStandardPicker(void) {
 
 - (void)setSelected:(BOOL)selected {
     _selected = selected;
-    [super setSelected:selected];
+    [super refreshState];
     if (!selected) return;
 
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         PCWOpenStandardPicker();
     });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        [self setSelected:NO];
+        self->_selected = NO;
+        [self refreshState];
     });
 }
 @end
