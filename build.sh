@@ -6,6 +6,7 @@ mkdir -p dist
 build_one() {
     scheme="$1"
     rm -f packages/*.deb
+    chmod 0755 layout/DEBIAN/preinst
     make clean
     make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME="$scheme"
     python3 - "$scheme" <<'PY'

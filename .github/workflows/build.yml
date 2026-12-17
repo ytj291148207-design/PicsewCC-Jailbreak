@@ -55,6 +55,7 @@ jobs:
           set -euo pipefail
           make clean
           make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME="$SCHEME"
+          chmod 0755 .theos/_/DEBIAN/preinst 2>/dev/null || true
           python3 - <<'PY'
           from pathlib import Path
           import os, shutil

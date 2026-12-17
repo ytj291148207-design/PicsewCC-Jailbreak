@@ -1,8 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <ReplayKit/ReplayKit.h>
 #import <ControlCenterUIKit/CCUIToggleModule.h>
-#import <ControlCenterUIKit/CCUIToggleViewController.h>
-#import <ControlCenterUIKit/CCUIContentModuleContext.h>
 
 // Safe design: this bundle only opens Apple's normal ReplayKit picker.
 // It does not hook UIApplication/sendEvent, does not scan other windows,
@@ -109,10 +107,7 @@ static UIWindow *PCWActiveWindow(void) {
     [super refreshState];
     if (!selected) return;
 
-    // Dismiss the compact CC overlay first, then open the normal ReplayKit UI.
-    if ([self.contentModuleContext respondsToSelector:@selector(dismissModule)]) {
-        [self.contentModuleContext dismissModule];
-    }
+    // The standard picker itself owns the user-facing confirmation flow.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [[PCWReplayKitLauncher shared] presentStandardPicker];
     });

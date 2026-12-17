@@ -1,8 +1,10 @@
 #!/bin/sh
-# Remove legacy PicsewCC global touch-hook payloads before installing the safe module.
-# The package manager may run this from either a rootful or rootless jbroot.
+# Remove only the exact legacy PicsewIdle payload before installing the safe build.
+# Try roothide's jbroot-default path, rootless /var/jb, and rootful locations.
 set +e
 for root in "" "/var/jb"; do
+    rm -f "${root}/usr/lib/TweakInject/PicsewIdle.dylib"
+    rm -f "${root}/usr/lib/TweakInject/PicsewIdle.plist"
     rm -f "${root}/Library/MobileSubstrate/DynamicLibraries/PicsewIdle.dylib"
     rm -f "${root}/Library/MobileSubstrate/DynamicLibraries/PicsewIdle.plist"
 done

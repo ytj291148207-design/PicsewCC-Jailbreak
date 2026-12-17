@@ -5,7 +5,7 @@
 ## 实际流程
 
 1. 在控制中心点击 **Picsew 长截图**；
-2. 模块打开 iOS 标准 ReplayKit 广播选择器；
+2. 模块尝试打开 iOS 标准 ReplayKit 广播选择器；这是系统 UI 的程序化触发，需在目标设备确认 picker 正常弹出；
 3. 选择 **Picsew**；
 4. 点击系统的 **开始录制/开始直播**；
 5. 按照 Picsew 的滚动截图流程滚动页面；
@@ -36,7 +36,7 @@ Picsew 官方已经提供“自动结束”：滚动到目标位置后松手，�
 
 ## 安装升级
 
-0.2.0 是安全架构版本。升级前必须先卸载旧版 `com.minis.picsewcc`，尤其是 0.1.0/0.1.1/0.1.2，然后 Respring，再安装对应包。包内的 `preinst` 也会尝试删除旧的 `PicsewIdle.dylib` 和 plist，但已经加载到 SpringBoard 的旧 dylib 需要 Respring 才会真正退出。
+0.3.0 是安全架构版本。升级前必须先卸载旧版 `com.minis.picsewcc`，尤其是 0.1.0/0.1.1/0.1.2，然后 Respring，再安装对应包。包内的 `preinst` 也会尝试删除旧的 `PicsewIdle.dylib` 和 plist，但已经加载到 SpringBoard 的旧 dylib 需要 Respring 才会真正退出。
 
 必须安装 CCSupport（包标识 `com.opa334.ccsupport`）。安装后到：
 
