@@ -1,9 +1,9 @@
 Package: com.minis.picsewcc
 Name: Picsew 长截图 CC
-Version: 0.1.2
+Version: 0.3.0
 Architecture: iphoneos-arm
-Description: Experimental Control Center helper for Picsew scrolling capture.
+Description: Safe Control Center launcher for the standard Picsew ReplayKit workflow.
 Maintainer: Minis User
 Author: Minis
-Section: Tweaks
+Section: Control Center (Modules)
 Depends: mobilesubstrate, com.opa334.ccsupport

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Remove legacy PicsewCC global touch-hook payloads before installing the safe module.
+# The package manager may run this from either a rootful or rootless jbroot.
+set +e
+for root in "" "/var/jb"; do
+    rm -f "${root}/Library/MobileSubstrate/DynamicLibraries/PicsewIdle.dylib"
+    rm -f "${root}/Library/MobileSubstrate/DynamicLibraries/PicsewIdle.plist"
+done
+exit 0

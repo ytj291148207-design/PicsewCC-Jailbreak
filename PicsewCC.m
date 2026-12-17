@@ -1,247 +1,124 @@
 #import <UIKit/UIKit.h>
 #import <ReplayKit/ReplayKit.h>
-#import <ControlCenterUIKit/CCUIContentModule.h>
-#import <ControlCenterUIKit/CCUIContentModuleContentViewController.h>
-#import <ControlCenterUIKit/CCUIContentModuleContext.h>
 #import <ControlCenterUIKit/CCUIToggleModule.h>
 #import <ControlCenterUIKit/CCUIToggleViewController.h>
-#import <notify.h>
+#import <ControlCenterUIKit/CCUIContentModuleContext.h>
 
-static NSString * const kPCWTouch = @"com.minis.picsewcc.touch";
-static NSString * const kPCWStarted = @"com.minis.picsewcc.started";
-static NSString * const kPCWStopped = @"com.minis.picsewcc.stopped";
-static NSString * const kPCWSuite = @"com.minis.picsewcc";
-static void PCWPostDarwinNotification(NSString *name) {
-    notify_post(name.UTF8String);
-}
+// Safe design: this bundle only opens Apple's normal ReplayKit picker.
+// It does not hook UIApplication/sendEvent, does not scan other windows,
+// and does not call replayd/private stop APIs.
 
-@protocol PCWRPDaemonProtocol <NSObject>
-- (void)stopSystemBroadcastWithHandler:(void (^)(NSError *error))handler;
-@end
-
-static void PCWStopBroadcast(void) {
-    NSXPCConnection *c = [[NSXPCConnection alloc] initWithMachServiceName:@"com.apple.replayd" options:0];
-    c.remoteObjectInterface = [NSXPCInterface interfaceWithProtocol:@protocol(PCWRPDaemonProtocol)];
-    [c resume];
-    id<PCWRPDaemonProtocol> proxy = [c remoteObjectProxyWithErrorHandler:^(NSError *e) {
-        NSLog(@"[PicsewCC] ReplayKit XPC error: %@", e);
-        [c invalidate];
-    }];
-    [proxy stopSystemBroadcastWithHandler:^(NSError *e) {
-        NSLog(@"[PicsewCC] stopSystemBroadcast: %@", e ?: @"OK");
-        [c invalidate];
-        PCWPostDarwinNotification(kPCWStopped);
-    }];
-}
-
-static NSTimer *gIdleTimer;
-static int gNotifyTokens[3] = {-1, -1, -1};
-static void PCWRestartIdleTimer(void);
-static const char *PCWNotifyNames[3] = {
-    "com.minis.picsewcc.touch",
-    "com.minis.picsewcc.started",
-    "com.minis.picsewcc.stopped"
-};
-static void PCWHandleNotify(int token) {
-    if (token < 0 || token > 2) return;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (token == 1) PCWRestartIdleTimer();
-        else if (token == 0 && gIdleTimer) PCWRestartIdleTimer();
-        else if (token == 2) { [gIdleTimer invalidate]; gIdleTimer = nil; }
-    });
-}
-static void PCWRestartIdleTimer(void) {
-    [gIdleTimer invalidate];
-    NSUserDefaults *d = [[NSUserDefaults alloc] initWithSuiteName:kPCWSuite];
-    NSTimeInterval seconds = [d doubleForKey:@"idleSeconds"];
-    if (seconds < 1 || seconds > 120) seconds = 8;
-    gIdleTimer = [NSTimer scheduledTimerWithTimeInterval:seconds repeats:NO block:^(__unused NSTimer *t) {
-        gIdleTimer = nil;
-        NSLog(@"[PicsewCC] no touch for %.1fs; requesting ReplayKit stop", seconds);
-        PCWStopBroadcast();
-    }];
-}
-static void PCWInstallIdleMonitor(void) {
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        for (int index = 0; index < 3; index++) {
-            int eventIndex = index;
-            int status = notify_register_dispatch(PCWNotifyNames[eventIndex], &gNotifyTokens[eventIndex], dispatch_get_main_queue(), ^(__unused int deliveredToken) {
-                PCWHandleNotify(eventIndex);
-            });
-            if (status != NOTIFY_STATUS_OK) NSLog(@"[PicsewCC] notify registration %d failed: %d", eventIndex, status);
-        }
-    });
-}
-
-static NSString *PCWNodeText(UIView *v) {
-    if ([v isKindOfClass:[UILabel class]]) return ((UILabel *)v).text ?: @"";
-    if ([v isKindOfClass:[UIButton class]]) {
-        UIButton *b = (UIButton *)v;
-        return [NSString stringWithFormat:@"%@ %@", [b titleForState:UIControlStateNormal] ?: @"", b.accessibilityLabel ?: @""];
+static UIButton *PCWFindPickerButton(UIView *root) {
+    if ([root isKindOfClass:[UIButton class]]) return (UIButton *)root;
+    for (UIView *child in root.subviews) {
+        UIButton *button = PCWFindPickerButton(child);
+        if (button) return button;
     }
-    return v.accessibilityLabel ?: @"";
-}
-static UIView *PCWFindLabel(UIView *root, NSString *needle) {
-    // Search deepest nodes first so a window/container accessibility summary
-    // cannot be mistaken for the actual row or button.
-    for (UIView *v in root.subviews) { UIView *r = PCWFindLabel(v, needle); if (r) return r; }
-    if ([PCWNodeText(root).lowercaseString containsString:needle.lowercaseString]) return root;
     return nil;
 }
-static BOOL PCWActivate(UIView *v) {
-    UIView *candidate = v;
-    for (NSUInteger i = 0; i < 9 && candidate; i++, candidate = candidate.superview) {
-        if ([candidate isKindOfClass:[UIControl class]]) {
-            [(UIControl *)candidate sendActionsForControlEvents:UIControlEventTouchUpInside];
-            return YES;
-        }
-        if ([candidate accessibilityActivate]) return YES;
-    }
-    return NO;
-}
-static void PCWCollectText(UIView *v, NSMutableString *out) {
-    NSString *text = PCWNodeText(v);
-    if (text.length) { [out appendString:text]; [out appendString:@" "]; }
-    for (UIView *child in v.subviews) PCWCollectText(child, out);
-}
-static BOOL PCWWindowIsBroadcastPicker(UIWindow *w) {
-    NSMutableString *text = [NSMutableString string];
-    PCWCollectText(w, text);
-    NSString *s = text.lowercaseString;
-    return [s containsString:@"录屏"] || [s containsString:@"录制"] || [s containsString:@"直播"] ||
-           [s containsString:@"screen recording"] || [s containsString:@"broadcast"] ||
-           [s containsString:@"start recording"] || [s containsString:@"start broadcast"];
-}
-static NSArray<UIWindow *> *PCWAllWindows(void) {
-    NSMutableArray<UIWindow *> *windows = [NSMutableArray array];
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+
+static UIWindow *PCWActiveWindow(void) {
+    UIApplication *application = UIApplication.sharedApplication;
+    for (UIScene *scene in application.connectedScenes) {
         if (![scene isKindOfClass:[UIWindowScene class]]) continue;
-        [windows addObjectsFromArray:((UIWindowScene *)scene).windows ?: @[]];
+        UIWindowScene *windowScene = (UIWindowScene *)scene;
+        if (windowScene.activationState == UISceneActivationStateUnattached) continue;
+        for (UIWindow *window in windowScene.windows) {
+            if (window.isKeyWindow) return window;
+        }
     }
-    return windows;
-}
-static UIWindow *PCWKeyWindow(void) {
-    for (UIWindow *window in PCWAllWindows()) if (window.isKeyWindow) return window;
+    for (UIScene *scene in application.connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+        for (UIWindow *window in ((UIWindowScene *)scene).windows) {
+            if (!window.hidden && window.alpha > 0.0 && window.windowLevel == UIWindowLevelNormal) return window;
+        }
+    }
     return nil;
 }
-static BOOL PCWScanWindows(NSString *needle, BOOL activate) {
-    for (UIWindow *w in PCWAllWindows()) {
-        // Avoid matching our own “Picsew 长截图” CC button.
-        if (!PCWWindowIsBroadcastPicker(w)) continue;
-        UIView *v = PCWFindLabel(w, needle);
-        if (v) return activate ? PCWActivate(v) : YES;
-    }
-    return NO;
-}
 
-@interface PCWPickerAutomation : NSObject
+@interface PCWReplayKitLauncher : NSObject
 @property(nonatomic, strong) RPSystemBroadcastPickerView *picker;
-@property(nonatomic) BOOL didChoosePicsew;
-@property(nonatomic) NSUInteger attempts;
 + (instancetype)shared;
-- (void)start;
-- (void)openPicker;
+- (void)presentStandardPicker;
 @end
-@implementation PCWPickerAutomation
-+ (instancetype)shared { static PCWPickerAutomation *x; static dispatch_once_t once; dispatch_once(&once, ^{ x = [PCWPickerAutomation new]; }); return x; }
-- (void)start {
-    PCWInstallIdleMonitor();
-    self.didChoosePicsew = NO; self.attempts = 0;
-    [self openPicker];
+
+@implementation PCWReplayKitLauncher
++ (instancetype)shared {
+    static PCWReplayKitLauncher *launcher;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ launcher = [PCWReplayKitLauncher new]; });
+    return launcher;
 }
-- (void)openPicker {
-    UIWindow *window = PCWKeyWindow();
-    if (!window) { NSLog(@"[PicsewCC] no key window"); return; }
-    self.picker = [[RPSystemBroadcastPickerView alloc] initWithFrame:CGRectMake(0, 0, 44, 44)];
-    self.picker.showsMicrophoneButton = NO;
-    self.picker.alpha = 0.01;
-    [window addSubview:self.picker]; [self.picker layoutIfNeeded];
-    UIButton *button = nil;
-    for (UIView *v in self.picker.subviews) if ([v isKindOfClass:[UIButton class]]) { button = (UIButton *)v; break; }
-    if (!button) { NSLog(@"[PicsewCC] RPSystemBroadcastPickerView button missing"); [self.picker removeFromSuperview]; self.picker = nil; return; }
-    [button sendActionsForControlEvents:UIControlEventTouchUpInside];
-    [self performSelector:@selector(scanPicker) withObject:nil afterDelay:0.35];
-}
-- (BOOL)activateStartButton {
-    NSArray *labels = @[@"开始录制", @"开始直播", @"开始共享", @"Start Recording", @"Start Broadcast"];
-    for (NSString *label in labels) if (PCWScanWindows(label, YES)) return YES;
-    return NO;
-}
-- (void)scanPicker {
-    if (++self.attempts > 40) { NSLog(@"[PicsewCC] picker automation timeout"); [self.picker removeFromSuperview]; self.picker = nil; return; }
-    if (!self.didChoosePicsew) {
-        if (PCWScanWindows(@"Picsew", YES)) {
-            self.didChoosePicsew = YES;
-            NSLog(@"[PicsewCC] selected Picsew row; waiting for confirmation");
-        }
-    } else if ([self activateStartButton]) {
-        NSLog(@"[PicsewCC] activated Start Recording; starting inactivity timer immediately");
-        PCWPostDarwinNotification(kPCWStarted);
-        [self.picker removeFromSuperview]; self.picker = nil; return;
+
+- (void)presentStandardPicker {
+    UIWindow *window = PCWActiveWindow();
+    if (!window) {
+        NSLog(@"[PicsewCC] no active window for ReplayKit picker");
+        return;
     }
-    [self performSelector:@selector(scanPicker) withObject:nil afterDelay:0.35];
+
+    RPSystemBroadcastPickerView *picker = [[RPSystemBroadcastPickerView alloc] initWithFrame:CGRectMake(-100, -100, 44, 44)];
+    picker.showsMicrophoneButton = NO;
+    picker.alpha = 0.01;
+    self.picker = picker;
+    [window addSubview:picker];
+    [picker layoutIfNeeded];
+
+    UIButton *button = PCWFindPickerButton(picker);
+    if (!button) {
+        NSLog(@"[PicsewCC] ReplayKit picker button unavailable");
+        [picker removeFromSuperview];
+        self.picker = nil;
+        return;
+    }
+
+    // This opens the standard Apple recording-provider sheet. The user selects
+    // Picsew and taps Start Recording there; no private UI automation is used.
+    [button sendActionsForControlEvents:UIControlEventTouchUpInside];
+
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [picker removeFromSuperview];
+        if (self.picker == picker) self.picker = nil;
+    });
 }
 @end
 
-@interface PCWSettingsViewController : CCUIToggleViewController <CCUIContentModuleContentViewController>
-@property(nonatomic, strong) UISlider *idleSlider;
-@property(nonatomic, strong) UILabel *idleLabel;
+@interface PicsewCC : CCUIToggleModule {
+    BOOL _selected;
+}
 @end
 
-@interface PicsewCC : CCUIToggleModule { BOOL _selected; }
-@end
 @implementation PicsewCC
-- (UIImage *)iconGlyph { return [UIImage systemImageNamed:@"record.circle"]; }
-- (UIImage *)selectedIconGlyph { return [UIImage systemImageNamed:@"record.circle.fill"]; }
+- (UIImage *)iconGlyph {
+    NSBundle *bundle = [NSBundle bundleForClass:[self class]];
+    UIImage *image = [UIImage imageNamed:@"Icon" inBundle:bundle compatibleWithTraitCollection:nil];
+    return image ?: [UIImage systemImageNamed:@"record.circle"];
+}
+
+- (UIImage *)selectedIconGlyph {
+    NSBundle *bundle = [NSBundle bundleForClass:[self class]];
+    UIImage *image = [UIImage imageNamed:@"Icon" inBundle:bundle compatibleWithTraitCollection:nil];
+    return image ?: [UIImage systemImageNamed:@"record.circle.fill"];
+}
+
 - (UIColor *)selectedColor { return UIColor.systemRedColor; }
 - (BOOL)isSelected { return _selected; }
-- (UIViewController<CCUIContentModuleContentViewController> *)contentViewController {
-    static PCWSettingsViewController *vc;
-    static dispatch_once_t once; dispatch_once(&once, ^{ vc = [PCWSettingsViewController new]; });
-    vc.module = self;
-    return vc;
-}
-- (void)setSelected:(BOOL)value {
-    _selected = value;
-    [super refreshState];
-    if (value) {
-        PCWInstallIdleMonitor();
-        dispatch_async(dispatch_get_main_queue(), ^{ [[PCWPickerAutomation shared] start]; });
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ self->_selected = NO; [self refreshState]; });
-    }
-}
-@end
 
-@implementation PCWSettingsViewController
-- (CGFloat)preferredExpandedContentHeight { return 88.0; }
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.view.backgroundColor = UIColor.clearColor;
-    self.idleLabel = [UILabel new]; self.idleLabel.translatesAutoresizingMaskIntoConstraints = NO;
-    self.idleLabel.textColor = UIColor.whiteColor; self.idleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightMedium];
-    self.idleSlider = [UISlider new]; self.idleSlider.translatesAutoresizingMaskIntoConstraints = NO;
-    self.idleSlider.minimumValue = 1; self.idleSlider.maximumValue = 120; self.idleSlider.hidden = YES; self.idleLabel.hidden = YES;
-    [self.idleSlider addTarget:self action:@selector(sliderChanged:) forControlEvents:UIControlEventValueChanged];
-    [self.view addSubview:self.idleLabel]; [self.view addSubview:self.idleSlider];
-    [NSLayoutConstraint activateConstraints:@[
-        [self.idleLabel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
-        [self.idleLabel.topAnchor constraintEqualToAnchor:self.view.topAnchor constant:16],
-        [self.idleSlider.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:12],
-        [self.idleSlider.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-12],
-        [self.idleSlider.topAnchor constraintEqualToAnchor:self.idleLabel.bottomAnchor constant:4]
-    ]];
-    NSUserDefaults *d = [[NSUserDefaults alloc] initWithSuiteName:kPCWSuite];
-    float seconds = [d floatForKey:@"idleSeconds"]; if (seconds < 1 || seconds > 120) seconds = 8;
-    self.idleSlider.value = seconds; [self updateLabel:seconds];
-}
-- (void)sliderChanged:(UISlider *)s {
-    float sec = roundf(s.value); s.value = sec; [self updateLabel:sec];
-    NSUserDefaults *d = [[NSUserDefaults alloc] initWithSuiteName:kPCWSuite]; [d setFloat:sec forKey:@"idleSeconds"]; [d synchronize];
-}
-- (void)updateLabel:(float)s { self.idleLabel.text = [NSString stringWithFormat:@"无触摸自动停止：%.0f 秒", s]; }
-- (void)willTransitionToExpandedContentMode:(BOOL)expanded {
-    [super willTransitionToExpandedContentMode:expanded];
-    self.idleSlider.hidden = !expanded; self.idleLabel.hidden = !expanded;
+- (void)setSelected:(BOOL)selected {
+    _selected = selected;
+    [super refreshState];
+    if (!selected) return;
+
+    // Dismiss the compact CC overlay first, then open the normal ReplayKit UI.
+    if ([self.contentModuleContext respondsToSelector:@selector(dismissModule)]) {
+        [self.contentModuleContext dismissModule];
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [[PCWReplayKitLauncher shared] presentStandardPicker];
+    });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        self->_selected = NO;
+        [self refreshState];
+    });
 }
 @end
