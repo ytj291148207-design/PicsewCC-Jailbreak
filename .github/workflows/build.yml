@@ -1,0 +1,90 @@
+name: Build jailbreak packages
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.scheme }} deb
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: rootless
+            runner: ubuntu-24.04
+          - scheme: roothide
+            runner: macos-14
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install roothide Theos and iOS SDK
+        shell: bash
+        run: |
+          export THEOS="$HOME/theos"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos | bash
+          test -d "$THEOS/sdks"
+          if [[ "${RUNNER_OS:-}" == "Linux" ]]; then
+            test -x "$THEOS/toolchain/linux/iphone/bin/clang"
+          else
+            xcrun --find clang
+          fi
+
+      - name: Build package
+        shell: bash
+        env:
+          SCHEME: ${{ matrix.scheme }}
+        run: |
+          set -euo pipefail
+          make clean
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME="$SCHEME"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os, shutil
+          scheme = os.environ["SCHEME"]
+          debs = sorted(Path("packages").glob("*.deb"))
+          if len(debs) != 1:
+              raise SystemExit(f"Expected exactly one deb, found: {[str(p) for p in debs]}")
+          out = Path("dist")
+          out.mkdir(exist_ok=True)
+          target = out / f"PicsewCC-{scheme}.deb"
+          shutil.copy2(debs[0], target)
+          print(f"Created {target} from {debs[0]}")
+          PY
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PicsewCC-${{ matrix.scheme }}
+          path: dist/PicsewCC-${{ matrix.scheme }}.deb
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Attach packages to GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.deb
+          fail_on_unmatched_files: true
