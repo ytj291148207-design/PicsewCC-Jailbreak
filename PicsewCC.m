@@ -100,9 +100,20 @@ static BOOL PCWWindowIsBroadcastPicker(UIWindow *w) {
            [s containsString:@"screen recording"] || [s containsString:@"broadcast"] ||
            [s containsString:@"start recording"] || [s containsString:@"start broadcast"];
 }
+static NSArray<UIWindow *> *PCWAllWindows(void) {
+    NSMutableArray<UIWindow *> *windows = [NSMutableArray array];
+    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+        [windows addObjectsFromArray:((UIWindowScene *)scene).windows ?: @[]];
+    }
+    return windows;
+}
+static UIWindow *PCWKeyWindow(void) {
+    for (UIWindow *window in PCWAllWindows()) if (window.isKeyWindow) return window;
+    return nil;
+}
 static BOOL PCWScanWindows(NSString *needle, BOOL activate) {
-    UIApplication *app = UIApplication.sharedApplication;
-    for (UIWindow *w in app.windows) {
+    for (UIWindow *w in PCWAllWindows()) {
         // Avoid matching our own “Picsew 长截图” CC button.
         if (!PCWWindowIsBroadcastPicker(w)) continue;
         UIView *v = PCWFindLabel(w, needle);
@@ -127,7 +138,7 @@ static BOOL PCWScanWindows(NSString *needle, BOOL activate) {
     [self openPicker];
 }
 - (void)openPicker {
-    UIWindow *window = UIApplication.sharedApplication.keyWindow;
+    UIWindow *window = PCWKeyWindow();
     if (!window) { NSLog(@"[PicsewCC] no key window"); return; }
     self.picker = [[RPSystemBroadcastPickerView alloc] initWithFrame:CGRectMake(0, 0, 44, 44)];
     self.picker.showsMicrophoneButton = NO;
