@@ -1,56 +1,41 @@
-# PicsewCC 安全简化版
+# PicsewCC 0.4.0 — 安全重写版
 
-这是一个面向 iOS 15–17.3.1、CCSupport 的最小控制中心模块。
+面向 iOS 15–17.3.1、CCSupport 的精简控制中心模块。
 
-## 实际流程
+## 目标流程
 
-1. 在控制中心点击 **Picsew 长截图**，打开模块面板；
-2. 在面板中亲自点击 Apple 的原生录屏控件，系统会显示标准 ReplayKit 广播选择器；
-3. 选择 **Picsew**；
-4. 点击系统的 **开始录制/开始直播**；
-5. 按照 Picsew 的滚动截图流程滚动页面；
-6. 在 Picsew 中查看生成的长截图。
+1. 在控制中心点击 **Picsew 长截图**；
+2. 模块尝试打开 Apple 原生 ReplayKit 广播选择器；
+3. 在系统面板选择 **Picsew**，点 **开始录制/开始直播**；
+4. 按 Picsew 的滚动截图流程操作，之后在 Picsew 查看长截图。
 
-本版本只负责打开标准 ReplayKit 选择器，不再自动扫描系统窗口、不自动点击 Picsew 行、不调用 `replayd` 私有停止接口。
+ReplayKit 系统 picker 需要用户选择服务并确认；本模块不绕过系统授权。
 
-## 为什么不再用全局触摸 hook
+## 0.4.0 重写内容
 
-之前版本为判断“屏幕无触摸”而向 SpringBoard 注入 `UIApplication sendEvent:`，并使用 Darwin CF 通知跨进程传递触摸事件。用户上传的 iOS 16.3.1 崩溃日志已经证明该路径可能让 SpringBoard 进入安全模式。
+用户上传的 23:57 SpringBoard 崩溃日志发生在 CCSupport 加载模块 bundle 时：`dyld → objc runtime readClass`，故障寄存器指向 `PCWReplayKitContentViewController`。此前自定义 `UIViewController <CCUIContentModuleContentViewController>` 在设备上触发 Objective-C runtime SIGBUS。0.4.0 推倒重做为 `CCUIToggleModule` stock 子类，移除自定义 CC 协议与内容视图控制器。
 
-当前安全版已移除：
+同时保留安全边界：
+- 不构建 `PicsewIdle.dylib` 或任何全局 `UIApplication sendEvent:` hook；
+- 不调用 CF Darwin/notify 跨进程触摸通知；
+- 不扫描系统面板或模拟触摸；
+- 不调用 `replayd` 私有停止接口；
+- 安装脚本只清理旧版 PicsewIdle 文件。
 
-- `PicsewIdle.dylib`；
-- `Tweak.xm` 全局触摸 hook；
-- `CFNotificationCenterPostNotification` 触摸通知；
-- `notify_post`/`notify_register_dispatch` 触摸计时；
-- `com.apple.replayd` 私有停止广播调用；
-- 系统广播面板的私有 UI 自动点击。
+## 无触摸自动结束
 
-因此，当前包不会因为 PicsewCC 自己监测触摸而干扰 SpringBoard。
+本版本不实现系统级“无触摸 N 秒停广播”，因为这需要覆盖 SpringBoard/其他 App 的全局输入事件；之前对应 hook 已造成安全模式。Picsew 自带 Auto End：滚动到底并松手后，页面保持静止到 Picsew 设置的等待时间，会结束滚动截图。需在 Picsew 中开启并调整。
 
-## 自动结束与自定义秒数
+## 安装
 
-Picsew 官方已经提供“自动结束”：滚动到目标位置后松手，页面保持静止达到 Picsew 设置中的等待时间，就会结束滚动截图。请在 Picsew 设置中开启并调整这个等待时间。
+这是结构重写版本。先在 Sileo/Zebra 卸载旧 `com.minis.picsewcc`，然后 Respring，再安装匹配越狱类型的 0.4.0 包。roothide Bootstrap 使用 roothide 包；Dopamine/rootless 使用 rootless 包。卸载旧包后先 Respring，再装新版，确保旧 dylib 已从 SpringBoard 卸载。
 
-控制中心模块无法在不注入全局输入事件的情况下可靠知道“整个屏幕没有触摸”。因此安全版不再提供一个看起来可以工作、实际可能导致 SpringBoard 崩溃的自定义滑杆。若必须由模块控制秒数，需要 Picsew 广播扩展 ID 和设备上经过验证的输入/广播停止接口，不能只靠通用 iOS 私有 API 猜测。
+若模块不显示，确认 CCSupport (`com.opa334.ccsupport`) 已安装，Respring，然后到“设置 → 控制中心 → 添加控制”查找 **Picsew 长截图**。0.4.0 需要真机测试；CI 编译成功不代表目标设备已验证。
 
-## 安装升级
+## 构建
 
-0.3.0 是安全架构版本。升级前必须先卸载旧版 `com.minis.picsewcc`，尤其是 0.1.0/0.1.1/0.1.2，然后 Respring，再安装对应包。包内的 `preinst` 也会尝试删除旧的 `PicsewIdle.dylib` 和 plist，但已经加载到 SpringBoard 的旧 dylib 需要 Respring 才会真正退出。
+GitHub Actions 构建两种包：
+- rootless：架构 `iphoneos-arm64`；
+- roothide：架构 `iphoneos-arm64e`。
 
-必须安装 CCSupport（包标识 `com.opa334.ccsupport`）。安装后到：
-
-```text
-设置 → 控制中心 → 添加控制 → Picsew 长截图
-```
-
-如果没有出现，先确认已安装正确架构的包、卸载旧包并 Respring；不要在安全模式中重复安装旧版本。
-
-## 构建产物
-
-GitHub Actions 会构建两个包：
-
-- `THEOS_PACKAGE_SCHEME=rootless`：`iphoneos-arm64`，用于 Dopamine 等 rootless 环境；
-- `THEOS_PACKAGE_SCHEME=roothide`：`iphoneos-arm64e`，用于 roothide Bootstrap 环境。
-
-CI 只负责编译，未代替真机功能验证。
+工程含 `.github/workflows/build.yml`。CI 只编译，不会自动安装。
