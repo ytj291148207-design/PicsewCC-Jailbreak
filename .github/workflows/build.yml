@@ -31,8 +31,16 @@ jobs:
         run: |
           export THEOS="$HOME/theos"
           echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          set +e
           curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos | bash
-          test -d "$THEOS/sdks"
+          installer_status=$?
+          set -e
+          mkdir -p "$THEOS/sdks"
+          if [[ ! -d "$THEOS/sdks/iPhoneOS16.5.sdk" ]]; then
+            curl -fL --retry 3 https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz -o /tmp/iPhoneOS16.5.sdk.tar.xz
+            tar -xJf /tmp/iPhoneOS16.5.sdk.tar.xz -C "$THEOS/sdks"
+          fi
+          test -d "$THEOS/sdks/iPhoneOS16.5.sdk"
           if [[ "${RUNNER_OS:-}" == "Linux" ]]; then
             test -x "$THEOS/toolchain/linux/iphone/bin/clang"
           else
