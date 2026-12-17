@@ -1,4 +1,4 @@
-name: Build jailbreak packages
+name: Build PicsewCC packages
 
 on:
   push:
@@ -12,88 +12,79 @@ permissions:
 
 jobs:
   build:
-    name: Build ${{ matrix.scheme }} deb
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - scheme: rootless
-            runner: ubuntu-24.04
-          - scheme: roothide
-            runner: ubuntu-24.04
+    runs-on: macos-15
+    timeout-minutes: 60
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Install roothide Theos and iOS SDK
+      - name: Install Theos
         shell: bash
-        run: |
-          export THEOS="$HOME/theos"
-          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
-          set +e
-          curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos | bash
-          installer_status=$?
-          set -e
-          mkdir -p "$THEOS/sdks"
-          if [[ ! -d "$THEOS/sdks/iPhoneOS16.5.sdk" ]]; then
-            curl -fL --retry 3 https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz -o /tmp/iPhoneOS16.5.sdk.tar.xz
-            tar -xJf /tmp/iPhoneOS16.5.sdk.tar.xz -C "$THEOS/sdks"
-          fi
-          test -d "$THEOS/sdks/iPhoneOS16.5.sdk"
-          if [[ "${RUNNER_OS:-}" == "Linux" ]]; then
-            test -x "$THEOS/toolchain/linux/iphone/bin/clang"
-          else
-            xcrun --find clang
-          fi
-
-      - name: Build package
-        shell: bash
-        env:
-          SCHEME: ${{ matrix.scheme }}
         run: |
           set -euo pipefail
-          chmod 0755 layout/DEBIAN/preinst
-          make clean
-          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME="$SCHEME"
-          python3 - <<'PY'
-          from pathlib import Path
-          import os, shutil
-          scheme = os.environ["SCHEME"]
-          debs = sorted(Path("packages").glob("*.deb"))
-          if len(debs) != 1:
-              raise SystemExit(f"Expected exactly one deb, found: {[str(p) for p in debs]}")
-          out = Path("dist")
-          out.mkdir(exist_ok=True)
-          target = out / f"PicsewCC-{scheme}.deb"
-          shutil.copy2(debs[0], target)
-          print(f"Created {target} from {debs[0]}")
-          PY
+          export THEOS="$HOME/theos"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          if [[ ! -f "$THEOS/makefiles/common.mk" ]]; then
+            git clone --depth 1 --recursive https://github.com/roothide/theos.git "$THEOS"
+          fi
 
-      - name: Upload package artifact
-        uses: actions/upload-artifact@v4
+      - name: Install ldid and SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export THEOS="$HOME/theos"
+          mkdir -p "$THEOS/bin" "$THEOS/sdks"
+          if [[ ! -x "$THEOS/bin/ldid" ]]; then
+            arch=$(uname -m)
+            asset="ldid_macosx_${arch}"
+            curl -fL --retry 3 "https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/${asset}" -o "$THEOS/bin/ldid"
+            chmod 0755 "$THEOS/bin/ldid"
+          fi
+          if [[ ! -d "$THEOS/sdks/iPhoneOS16.5.sdk" ]]; then
+            curl -fL --retry 3 https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz -o /tmp/sdk.tar.xz
+            tar -xf /tmp/sdk.tar.xz -C "$THEOS/sdks"
+          fi
+          test -d "$THEOS/sdks/iPhoneOS16.5.sdk"
+
+      - name: Build rootless package with chained fixups
+        shell: bash
+        run: |
+          set -euo pipefail
+          export THEOS="$HOME/theos"
+          export PATH="$THEOS/bin:/opt/homebrew/bin:$PATH"
+          chmod 0755 layout/DEBIAN/preinst roothide-repack.sh
+          make clean
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          rootless=$(ls build/*.deb | head -1)
+          test -n "$rootless"
+          mkdir -p dist
+          cp "$rootless" dist/PicsewCC-rootless.deb
+          ./roothide-repack.sh "$rootless" dist/PicsewCC-roothide.deb
+          dpkg-deb -f dist/PicsewCC-rootless.deb Package Version Architecture
+          dpkg-deb -f dist/PicsewCC-roothide.deb Package Version Architecture
+          otool -D .theos/obj/PicsewCC.bundle/PicsewCC || true
+          otool -arch arm64e -l .theos/obj/PicsewCC.bundle/PicsewCC | grep LC_DYLD_CHAINED_FIXUPS
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: PicsewCC-${{ matrix.scheme }}
-          path: dist/PicsewCC-${{ matrix.scheme }}.deb
+          name: PicsewCC-0.4.9
+          path: |
+            dist/PicsewCC-rootless.deb
+            dist/PicsewCC-roothide.deb
           if-no-files-found: error
           retention-days: 30
 
   release:
-    name: Attach packages to GitHub Release
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     permissions:
       contents: write
     runs-on: ubuntu-24.04
     steps:
-      - name: Download build artifacts
-        uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
+          name: PicsewCC-0.4.9
           path: dist
-          merge-multiple: true
-
-      - name: Publish release assets
-        uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v2
         with:
           files: dist/*.deb
           fail_on_unmatched_files: true

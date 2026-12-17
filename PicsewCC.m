@@ -1,6 +1,6 @@
 #import <UIKit/UIKit.h>
-#import <ReplayKit/ReplayKit.h>
 #import <ControlCenterUIKit/CCUIToggleModule.h>
+#import <objc/message.h>
 
 // Minimal CCSupport module. Subclass the stock CCUIToggleModule only:
 // no custom CC protocols/view controllers, no global UIApplication hooks,
@@ -41,8 +41,15 @@ static void PCWOpenStandardPicker(void) {
         return;
     }
 
-    RPSystemBroadcastPickerView *picker = [[RPSystemBroadcastPickerView alloc] initWithFrame:CGRectMake(-96.0, -96.0, 48.0, 48.0)];
-    picker.showsMicrophoneButton = NO;
+    Class pickerClass = NSClassFromString(@"RPSystemBroadcastPickerView");
+    if (!pickerClass) {
+        NSLog(@"[PicsewCC] ReplayKit picker class unavailable");
+        return;
+    }
+    UIView *picker = [[pickerClass alloc] initWithFrame:CGRectMake(-96.0, -96.0, 48.0, 48.0)];
+    if ([picker respondsToSelector:@selector(setShowsMicrophoneButton:)]) {
+        ((void (*)(id, SEL, BOOL))objc_msgSend)(picker, @selector(setShowsMicrophoneButton:), NO);
+    }
     picker.alpha = 0.02;
     [window addSubview:picker];
     [picker layoutIfNeeded];
