@@ -14,4 +14,10 @@ PicsewCC_PRIVATE_FRAMEWORKS = ControlCenterUIKit
 PicsewCC_FRAMEWORKS = UIKit ReplayKit
 PicsewCC_INSTALL_PATH = /Library/ControlCenter/Bundles
 
+# roothide resolves bundle dylibs via the per-bundle .jbroot symlink.
+# Match the install_name used by known-working roothide CC module bundles.
+ifeq ($(THEOS_PACKAGE_SCHEME),roothide)
+PicsewCC_LDFLAGS += -install_name "@loader_path/.jbroot/Library/ControlCenter/Bundles/PicsewCC.bundle/PicsewCC"
+endif
+
 include $(THEOS_MAKE_PATH)/bundle.mk
