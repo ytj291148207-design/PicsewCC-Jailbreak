@@ -1,10 +1,11 @@
 #import <UIKit/UIKit.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <QuartzCore/QuartzCore.h>
+#import <notify.h>
 #import <objc/runtime.h>
 
 static CFTimeInterval PCWLastTouchPost = 0;
-static NSString * const PCWTouchNotification = @"com.minis.picsewcc.touch";
+static const char PCWTouchNotification[] = "com.minis.picsewcc.touch";
 
 %hook UIApplication
 - (void)sendEvent:(UIEvent *)event {
@@ -22,7 +23,6 @@ static NSString * const PCWTouchNotification = @"com.minis.picsewcc.touch";
     CFTimeInterval now = CACurrentMediaTime();
     if (now - PCWLastTouchPost < 0.20) return;
     PCWLastTouchPost = now;
-    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-        (__bridge CFStringRef)PCWTouchNotification, NULL, NULL, YES);
+    notify_post(PCWTouchNotification);
 }
 %end

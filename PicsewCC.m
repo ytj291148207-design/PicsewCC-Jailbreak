@@ -5,12 +5,15 @@
 #import <ControlCenterUIKit/CCUIContentModuleContext.h>
 #import <ControlCenterUIKit/CCUIToggleModule.h>
 #import <ControlCenterUIKit/CCUIToggleViewController.h>
-#import <CoreFoundation/CoreFoundation.h>
+#import <notify.h>
 
 static NSString * const kPCWTouch = @"com.minis.picsewcc.touch";
 static NSString * const kPCWStarted = @"com.minis.picsewcc.started";
 static NSString * const kPCWStopped = @"com.minis.picsewcc.stopped";
 static NSString * const kPCWSuite = @"com.minis.picsewcc";
+static void PCWPostDarwinNotification(NSString *name) {
+    notify_post(name.UTF8String);
+}
 
 @protocol PCWRPDaemonProtocol <NSObject>
 - (void)stopSystemBroadcastWithHandler:(void (^)(NSError *error))handler;
@@ -27,18 +30,24 @@ static void PCWStopBroadcast(void) {
     [proxy stopSystemBroadcastWithHandler:^(NSError *e) {
         NSLog(@"[PicsewCC] stopSystemBroadcast: %@", e ?: @"OK");
         [c invalidate];
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), (__bridge CFStringRef)kPCWStopped, NULL, NULL, YES);
+        PCWPostDarwinNotification(kPCWStopped);
     }];
 }
 
 static NSTimer *gIdleTimer;
+static int gNotifyTokens[3] = {-1, -1, -1};
 static void PCWRestartIdleTimer(void);
-static void PCWHandleDarwin(CFNotificationCenterRef center, void *observer, CFStringRef name, const void *object, CFDictionaryRef userInfo) {
-    NSString *n = (__bridge NSString *)name;
+static const char *PCWNotifyNames[3] = {
+    "com.minis.picsewcc.touch",
+    "com.minis.picsewcc.started",
+    "com.minis.picsewcc.stopped"
+};
+static void PCWHandleNotify(int token) {
+    if (token < 0 || token > 2) return;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if ([n isEqualToString:kPCWStarted]) PCWRestartIdleTimer();
-        else if ([n isEqualToString:kPCWTouch] && gIdleTimer) PCWRestartIdleTimer();
-        else if ([n isEqualToString:kPCWStopped]) { [gIdleTimer invalidate]; gIdleTimer = nil; }
+        if (token == 1) PCWRestartIdleTimer();
+        else if (token == 0 && gIdleTimer) PCWRestartIdleTimer();
+        else if (token == 2) { [gIdleTimer invalidate]; gIdleTimer = nil; }
     });
 }
 static void PCWRestartIdleTimer(void) {
@@ -55,9 +64,12 @@ static void PCWRestartIdleTimer(void) {
 static void PCWInstallIdleMonitor(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, PCWHandleDarwin, (__bridge CFStringRef)kPCWTouch, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
-        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, PCWHandleDarwin, (__bridge CFStringRef)kPCWStarted, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
-        CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), NULL, PCWHandleDarwin, (__bridge CFStringRef)kPCWStopped, NULL, CFNotificationSuspensionBehaviorDeliverImmediately);
+        for (int token = 0; token < 3; token++) {
+            int status = notify_register_dispatch(PCWNotifyNames[token], &gNotifyTokens[token], dispatch_get_main_queue(), ^(int deliveredToken) {
+                PCWHandleNotify(deliveredToken);
+            });
+            if (status != NOTIFY_STATUS_OK) NSLog(@"[PicsewCC] notify registration %d failed: %d", token, status);
+        }
     });
 }
 
@@ -164,7 +176,7 @@ static BOOL PCWScanWindows(NSString *needle, BOOL activate) {
         }
     } else if ([self activateStartButton]) {
         NSLog(@"[PicsewCC] activated Start Recording; starting inactivity timer immediately");
-        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), (__bridge CFStringRef)kPCWStarted, NULL, NULL, YES);
+        PCWPostDarwinNotification(kPCWStarted);
         [self.picker removeFromSuperview]; self.picker = nil; return;
     }
     [self performSelector:@selector(scanPicker) withObject:nil afterDelay:0.35];

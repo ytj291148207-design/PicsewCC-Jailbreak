@@ -2,9 +2,15 @@
 
 面向 iOS 15–17.3.1 的 Theos/CCSupport 源码原型，目标为 rootful / rootless。点击 CC 模块后尝试弹出系统 ReplayKit 广播选择器，自动选择 Picsew 并点选“开始录制”；监测到触摸事件后重置可配置的无触摸计时，超时后请求 ReplayKit 停止系统广播。
 
+## 安全模式崩溃修复（0.1.1）
+
+收到一份 iOS 16.3.1 SpringBoard IPS。主线程栈明确经过 `PicsewIdle.dylib` 的 `UIApplication sendEvent:` hook，并在 CoreFoundation `CFNotificationCenterPostNotification` 里崩溃（SIGBUS / 无效通知对象）。0.1.1 把跨进程触摸事件发布和订阅改为 `notify_post` / `notify_register_dispatch`，不再从 SpringBoard 的每个触摸事件路径调用 CF Darwin notification API。该补丁基于崩溃栈定位，仍需真机重新验证。
+
+**若手机目前仍在安全模式：先在越狱环境中卸载旧版 PicsewCC；若暂时无法打开包管理器，用 Filza/SSH 删除或重命名 `/var/jb/Library/MobileSubstrate/DynamicLibraries/PicsewIdle.dylib` 及同目录 `PicsewIdle.plist` 后重启 SpringBoard。不要继续运行 0.1.0。**
+
 ## 重要：当前状态/限制
 
-这是**未经真机验证的研究型原型，不是可直接安装的稳定 deb**。当前聊天环境是 iSH/Alpine，没有 Theos 或 iOS SDK，因此没有构建或签名 deb。
+这是**未经真机验证的研究型原型，不是已确认可稳定运行的插件**。当前聊天环境是 iSH/Alpine，没有 Theos 或 iOS SDK，无法在本地构建；GitHub Actions 已成功生成 rootless 与 roothide 两份 deb，但尚未在目标设备安装验证。
 
 - Picsew 官方文档规定的流程是 Control Center → 长按“录屏”→ 选择 Picsew →“开始录制”；Picsew 的“自动结束”是长截图正确结束的重要机制。该模块尝试自动化系统选择器 UI，不代表 ReplayKit 保证可以无确认静默广播。系统控制器可能拒绝程序化触发，私有 UI 层级/文案各版本会变。
 - 用户的实际 Broadcast Upload Extension bundle ID 尚未从 IPA 核实；代码不预设 extension，只能尝试用系统 picker 手动行选择自动化。
