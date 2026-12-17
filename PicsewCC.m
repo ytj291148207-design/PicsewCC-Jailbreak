@@ -17,6 +17,7 @@
 @implementation PCWReplayKitContentViewController
 
 - (CGFloat)preferredExpandedContentHeight { return 112.0; }
+- (CGFloat)preferredExpandedContentWidth { return 180.0; }
 - (BOOL)providesOwnPlatter { return YES; }
 
 - (void)viewDidLoad {
