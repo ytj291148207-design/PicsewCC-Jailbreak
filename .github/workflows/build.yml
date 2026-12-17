@@ -44,6 +44,8 @@ jobs:
             tar -xf /tmp/sdk.tar.xz -C "$THEOS/sdks"
           fi
           test -d "$THEOS/sdks/iPhoneOS16.5.sdk"
+          brew install dpkg xz || true
+          command -v dpkg-deb
 
       - name: Build rootless package with chained fixups
         shell: bash
