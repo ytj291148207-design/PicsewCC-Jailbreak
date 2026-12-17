@@ -19,9 +19,9 @@ jobs:
       matrix:
         include:
           - scheme: rootless
-            runner: ubuntu-24.04
+            runner: macos-14
           - scheme: roothide
-            runner: ubuntu-24.04
+            runner: macos-14
     steps:
       - name: Check out source
         uses: actions/checkout@v4
