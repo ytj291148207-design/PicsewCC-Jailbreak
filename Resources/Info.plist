@@ -5,10 +5,16 @@
   <key>CFBundleName</key><string>PicsewCC</string>
   <key>CFBundleDisplayName</key><string>Picsew 长截图</string>
   <key>CFBundleExecutable</key><string>PicsewCC</string>
-  <key>CFBundleIdentifier</key><string>com.minis.picsewcc.module</string>
+  <key>CFBundleIdentifier</key><string>com.minis.picsewcc</string>
+  <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>CFBundlePackageType</key><string>BNDL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.1</string>
-  <key>CFBundleVersion</key><string>2</string>
+  <key>CFBundleSupportedPlatforms</key>
+  <array><string>iPhoneOS</string></array>
+  <key>UIDeviceFamily</key>
+  <array><integer>1</integer><integer>2</integer></array>
+  <key>CFBundleShortVersionString</key><string>0.1.2</string>
+  <key>CFBundleVersion</key><string>3</string>
   <key>MinimumOSVersion</key><string>15.0</string>
   <key>NSPrincipalClass</key><string>PicsewCC</string>
   <key>CCSGetModuleSizeAtRuntime</key><false/>

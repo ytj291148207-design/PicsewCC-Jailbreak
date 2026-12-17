@@ -1,6 +1,6 @@
 Package: com.minis.picsewcc
 Name: Picsew 长截图 CC
-Version: 0.1.1
+Version: 0.1.2
 Architecture: iphoneos-arm
 Description: Experimental Control Center helper for Picsew scrolling capture.
 Maintainer: Minis User

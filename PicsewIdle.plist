@@ -4,8 +4,8 @@
 <dict>
   <key>Filter</key>
   <dict>
-    <key>Classes</key>
-    <array><string>UIApplication</string></array>
+    <key>Bundles</key>
+    <array><string>com.apple.springboard</string></array>
   </dict>
 </dict>
 </plist>

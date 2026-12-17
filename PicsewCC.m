@@ -64,11 +64,12 @@ static void PCWRestartIdleTimer(void) {
 static void PCWInstallIdleMonitor(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        for (int token = 0; token < 3; token++) {
-            int status = notify_register_dispatch(PCWNotifyNames[token], &gNotifyTokens[token], dispatch_get_main_queue(), ^(int deliveredToken) {
-                PCWHandleNotify(deliveredToken);
+        for (int index = 0; index < 3; index++) {
+            int eventIndex = index;
+            int status = notify_register_dispatch(PCWNotifyNames[eventIndex], &gNotifyTokens[eventIndex], dispatch_get_main_queue(), ^(__unused int deliveredToken) {
+                PCWHandleNotify(eventIndex);
             });
-            if (status != NOTIFY_STATUS_OK) NSLog(@"[PicsewCC] notify registration %d failed: %d", token, status);
+            if (status != NOTIFY_STATUS_OK) NSLog(@"[PicsewCC] notify registration %d failed: %d", eventIndex, status);
         }
     });
 }
