@@ -1,4 +1,6 @@
-ARCHS = arm64 arm64e
+# Linux Theos cannot emit the current macOS-only arm64e ABI. Build arm64 slices only
+# while keeping roothide package metadata; verify on the target device before release.
+ARCHS = arm64
 TARGET := iphone:clang:16.5:15.0
 INSTALL_TARGET_PROCESSES = SpringBoard
 
