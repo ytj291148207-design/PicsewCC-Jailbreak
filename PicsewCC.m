@@ -169,6 +169,9 @@ static void PCWSetSelectedProgrammatically(BOOL selected) {
 }
 
 static void PCWFinishRecording(void) {
+    // The stop callback and the recording watchdog can both fire for the same
+    // broadcast. Only the first transition may vibrate/turn the tile off.
+    if (!gPCWRecordingActive) return;
     gPCWRecordingActive = NO;
     [gPCWRecordingWatchdog invalidate];
     gPCWRecordingWatchdog = nil;
@@ -188,6 +191,7 @@ static BOOL PCWRecorderIsRecording(void) {
 }
 
 static void PCWBeginRecording(void) {
+    if (gPCWRecordingActive) return;
     gPCWRecordingActive = YES;
     gPCWStartPending = NO;
     PCWSetSelectedProgrammatically(YES);
