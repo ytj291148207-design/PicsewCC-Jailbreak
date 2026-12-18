@@ -1,0 +1,55 @@
+name: Build vibration debounce tweak
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - 'vibfix/**'
+      - '.github/workflows/build-vibfix.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Theos and SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          export THEOS="$HOME/theos"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          set +e
+          curl -fsSL https://raw.githubusercontent.com/roothide/theos/master/bin/install-theos | bash
+          set -e
+          mkdir -p "$THEOS/sdks"
+          if [[ ! -d "$THEOS/sdks/iPhoneOS16.5.sdk" ]]; then
+            curl -fL --retry 3 https://github.com/theos/sdks/releases/download/master-146e41f/iPhoneOS16.5.sdk.tar.xz -o /tmp/sdk.tar.xz
+            tar -xJf /tmp/sdk.tar.xz -C "$THEOS/sdks"
+          fi
+          test -d "$THEOS/sdks/iPhoneOS16.5.sdk"
+          test -x "$THEOS/toolchain/linux/iphone/bin/clang"
+
+      - name: Build vibfix deb
+        shell: bash
+        run: |
+          set -euo pipefail
+          export THEOS="$HOME/theos"
+          export PATH="$THEOS/bin:$PATH"
+          cd vibfix
+          make clean
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          ls -l packages
+          dpkg-deb -f packages/*.deb Package Architecture
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PicsewVibFix
+          path: vibfix/packages/*.deb
+          if-no-files-found: error
+          retention-days: 30

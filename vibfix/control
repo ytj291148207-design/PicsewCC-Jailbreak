@@ -1,0 +1,9 @@
+Package: com.minis.picsewcc.vibfix
+Name: Picsew VibFix
+Version: 1.0
+Architecture: iphoneos-arm
+Description: Debounce duplicate vibration for Picsew-cc module
+Maintainer: Ntonia
+Author: Ntonia
+Section: Tweaks
+Depends: mobilesubstrate
