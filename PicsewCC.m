@@ -31,6 +31,7 @@ static const char kPCWIconChangedNotification[] = "com.minis.picsewcc.iconchange
 
 static id gPCWModule = nil;
 static id<PCWReplayKitRecorder> gPCWRecorder = nil;
+static int gPCWIconToken = -1;
 
 #pragma mark - Settings and glyph
 
@@ -270,8 +271,8 @@ static void PCWStartPicsewBroadcast(void) {
 
 @implementation PCWTileController
 
-- (CGFloat)preferredExpandedContentHeight { return 0.0; }
-- (CGFloat)preferredExpandedContentWidth { return 0.0; }
+- (CGFloat)preferredExpandedContentHeight { return 160.0; }
+- (CGFloat)preferredExpandedContentWidth { return 360.0; }
 - (BOOL)providesOwnPlatter { return NO; }
 - (BOOL)shouldBeginTransitionToExpandedContentModule { return NO; }
 - (BOOL)shouldFinishTransitionToExpandedContentModule { return YES; }
@@ -345,7 +346,7 @@ static void PCWStartPicsewBroadcast(void) {
         gPCWModule = self;
         _tileController = [PCWTileController new];
         _tileController.module = self;
-        notify_register_dispatch(kPCWIconChangedNotification, NULL, dispatch_get_main_queue(), ^(__unused int token) {
+        notify_register_dispatch(kPCWIconChangedNotification, &gPCWIconToken, dispatch_get_main_queue(), ^(__unused int token) {
             if (!gPCWModule) return;
             [((PCWModule *)gPCWModule).tileController refreshGlyph];
             NSLog(@"[PicsewCC] tile glyph refreshed");
