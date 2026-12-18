@@ -1,4 +1,4 @@
-# Picsew-cc模块 1.0.4
+# Picsew-cc模块 1.0.5
 
 面向 iOS 15–17.3.1、CCSupport。
 
