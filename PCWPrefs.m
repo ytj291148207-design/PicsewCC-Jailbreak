@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 
 static NSString * const kPCWPrefsPath = @"/var/mobile/Library/Preferences/com.minis.picsewcc.plist";
+static NSString * const kPCWIconDirectory = @"/var/mobile/Library/Preferences/PicsewCC";
 
 static float PCWReadIdleSeconds(void) {
     NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:kPCWPrefsPath];
@@ -52,9 +53,24 @@ static void PCWWriteIdleSeconds(float seconds) {
     self.slider.continuous = NO;
     [self.slider addTarget:self action:@selector(sliderChanged:) forControlEvents:UIControlEventValueChanged];
 
+    UIButton *iconButton = [UIButton buttonWithType:UIButtonTypeSystem];
+    iconButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [iconButton setTitle:@"用 Filza 打开图标素材目录" forState:UIControlStateNormal];
+    iconButton.titleLabel.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    [iconButton addTarget:self action:@selector(openIconDirectory) forControlEvents:UIControlEventTouchUpInside];
+
+    UILabel *iconHint = [UILabel new];
+    iconHint.translatesAutoresizingMaskIntoConstraints = NO;
+    iconHint.text = @"把透明的 Icon@3x.png / Icon@2x.png 放进该目录后 Respring，即可更换控制中心磁贴图标。";
+    iconHint.textColor = UIColor.secondaryLabelColor;
+    iconHint.font = [UIFont preferredFontForTextStyle:UIFontTextStyleFootnote];
+    iconHint.numberOfLines = 0;
+
     [self.view addSubview:titleLabel];
     [self.view addSubview:self.valueLabel];
     [self.view addSubview:self.slider];
+    [self.view addSubview:iconButton];
+    [self.view addSubview:iconHint];
     [NSLayoutConstraint activateConstraints:@[
         [titleLabel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:24],
         [titleLabel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-24],
@@ -63,7 +79,13 @@ static void PCWWriteIdleSeconds(float seconds) {
         [self.valueLabel.topAnchor constraintEqualToAnchor:titleLabel.bottomAnchor constant:8],
         [self.slider.leadingAnchor constraintEqualToAnchor:titleLabel.leadingAnchor],
         [self.slider.trailingAnchor constraintEqualToAnchor:titleLabel.trailingAnchor],
-        [self.slider.topAnchor constraintEqualToAnchor:self.valueLabel.bottomAnchor constant:16]
+        [self.slider.topAnchor constraintEqualToAnchor:self.valueLabel.bottomAnchor constant:16],
+        [iconButton.leadingAnchor constraintEqualToAnchor:titleLabel.leadingAnchor],
+        [iconButton.trailingAnchor constraintEqualToAnchor:titleLabel.trailingAnchor],
+        [iconButton.topAnchor constraintEqualToAnchor:self.slider.bottomAnchor constant:24],
+        [iconHint.leadingAnchor constraintEqualToAnchor:titleLabel.leadingAnchor],
+        [iconHint.trailingAnchor constraintEqualToAnchor:titleLabel.trailingAnchor],
+        [iconHint.topAnchor constraintEqualToAnchor:iconButton.bottomAnchor constant:6]
     ]];
 
     float seconds = PCWReadIdleSeconds();
@@ -80,5 +102,33 @@ static void PCWWriteIdleSeconds(float seconds) {
 
 - (void)updateLabel:(float)seconds {
     self.valueLabel.text = [NSString stringWithFormat:@"当前：%.0f 秒没有触摸后停止录制", seconds];
+}
+
+- (void)openIconDirectory {
+    [[NSFileManager defaultManager] createDirectoryAtPath:kPCWIconDirectory withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString *encoded = [kPCWIconDirectory stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLPathAllowedCharacterSet]];
+    NSURL *url = encoded.length ? [NSURL URLWithString:[@"filza://view" stringByAppendingString:encoded]] : nil;
+    UIApplication *application = [UIApplication sharedApplication];
+    if (url && [application respondsToSelector:@selector(openURL:options:completionHandler:)]) {
+        [application openURL:url options:@{} completionHandler:^(BOOL success) {
+            if (success) return;
+            dispatch_async(dispatch_get_main_queue(), ^{ [self showIconDirectoryAlert]; });
+        }];
+    } else {
+        [self showIconDirectoryAlert];
+    }
+}
+
+- (void)showIconDirectoryAlert {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"图标素材目录"
+        message:[NSString stringWithFormat:@"未打开 Filza。
+
+请通过 Filza/SSH 访问：
+%@
+
+替换 Icon@3x.png（推荐 144×144 透明 PNG）后 Respring。", kPCWIconDirectory]
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionCancel handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 @end

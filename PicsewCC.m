@@ -11,6 +11,7 @@
 // CFBundleIdentifier = com.sugarmo.ScrollClip.ScreenRecording
 static NSString * const kPicsewBroadcastExtension = @"com.sugarmo.ScrollClip.ScreenRecording";
 static NSString * const kPCWSettingsPath = @"/var/mobile/Library/Preferences/com.minis.picsewcc.plist";
+static NSString * const kPCWIconDirectory = @"/var/mobile/Library/Preferences/PicsewCC";
 static const char kPCWTouchNotification[] = "com.minis.picsewcc.touch";
 
 @protocol PCWReplayKitRecorder <NSObject>
@@ -43,6 +44,27 @@ static NSTimeInterval PCWConfiguredSeconds(void) {
     NSTimeInterval seconds = value ? value.doubleValue : 8.0;
     if (seconds < 1.0 || seconds > 120.0) seconds = 8.0;
     return seconds;
+}
+
+#pragma mark - Custom glyph
+
+static UIImage *PCWLoadCustomGlyph(void) {
+    NSArray<NSArray *> *candidates = @[
+        @[@"Icon@3x.png", @3.0],
+        @[@"Glyph@3x.png", @3.0],
+        @[@"Icon@2x.png", @2.0],
+        @[@"Glyph@2x.png", @2.0],
+        @[@"Icon.png", @1.0],
+        @[@"Glyph.png", @1.0]
+    ];
+    for (NSArray *candidate in candidates) {
+        NSString *path = [kPCWIconDirectory stringByAppendingPathComponent:candidate[0]];
+        NSData *data = [NSData dataWithContentsOfFile:path];
+        if (!data) continue;
+        UIImage *image = [UIImage imageWithData:data scale:[candidate[1] doubleValue]];
+        if (image.CGImage) return image;
+    }
+    return nil;
 }
 
 #pragma mark - Recording state
@@ -212,12 +234,16 @@ static void PCWStartPicsewBroadcast(void) {
 }
 
 - (UIImage *)iconGlyph {
+    UIImage *custom = PCWLoadCustomGlyph();
+    if (custom) return custom;
     NSBundle *bundle = [NSBundle bundleForClass:[self class]];
     UIImage *image = [UIImage imageNamed:@"Icon" inBundle:bundle compatibleWithTraitCollection:nil];
     return image ?: [UIImage systemImageNamed:@"record.circle"];
 }
 
 - (UIImage *)selectedIconGlyph {
+    UIImage *custom = PCWLoadCustomGlyph();
+    if (custom) return custom;
     NSBundle *bundle = [NSBundle bundleForClass:[self class]];
     UIImage *image = [UIImage imageNamed:@"Icon" inBundle:bundle compatibleWithTraitCollection:nil];
     return image ?: [UIImage systemImageNamed:@"record.circle.fill"];
