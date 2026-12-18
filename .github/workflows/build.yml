@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -68,7 +68,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: PicsewCC-1.1.1
+          name: PicsewCC-1.1.2
           path: |
             dist/PicsewCC-rootless.deb
             dist/PicsewCC-roothide.deb
@@ -84,7 +84,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: PicsewCC-1.1.1
+          name: PicsewCC-1.1.2
           path: dist
       - uses: softprops/action-gh-release@v2
         with:
