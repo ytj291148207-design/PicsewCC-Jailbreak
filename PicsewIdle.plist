@@ -4,6 +4,8 @@
 <dict>
   <key>Filter</key>
   <dict>
+    <key>Bundles</key>
+    <array><string>com.apple.Preferences</string></array>
     <key>Classes</key>
     <array><string>UIApplication</string></array>
   </dict>
