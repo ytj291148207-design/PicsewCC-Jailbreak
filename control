@@ -1,6 +1,6 @@
 Package: com.minis.picsewcc
 Name: Picsew 长截图 CC
-Version: 0.5.2
+Version: 0.6.0
 Architecture: iphoneos-arm
 Description: Safe Control Center launcher for the standard Picsew ReplayKit workflow.
 Maintainer: Minis User
