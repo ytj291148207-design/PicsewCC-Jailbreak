@@ -40,6 +40,7 @@ static BOOL gPCWStartPending = NO;
 static BOOL gPCWSuppressSelection = NO;
 static NSUInteger gPCWStartGeneration = 0;
 static int gPCWIconToken = -1;
+static NSTimer *gPCWRecordingWatchdog = nil;
 
 #pragma mark - Settings and glyph
 
@@ -169,6 +170,8 @@ static void PCWSetSelectedProgrammatically(BOOL selected) {
 
 static void PCWFinishRecording(void) {
     gPCWRecordingActive = NO;
+    [gPCWRecordingWatchdog invalidate];
+    gPCWRecordingWatchdog = nil;
     gPCWStartPending = NO;
     gPCWStartGeneration++;
     gPCWRecorder = nil;
@@ -177,12 +180,38 @@ static void PCWFinishRecording(void) {
     NSLog(@"[PicsewCC] recording stopped");
 }
 
+static BOOL PCWRecorderIsRecording(void) {
+    if (!gPCWRecorder) return NO;
+    SEL selector = @selector(isRecording);
+    if (![gPCWRecorder respondsToSelector:selector]) return YES;
+    return ((BOOL (*)(id, SEL))objc_msgSend)(gPCWRecorder, selector);
+}
+
 static void PCWBeginRecording(void) {
     gPCWRecordingActive = YES;
     gPCWStartPending = NO;
     PCWSetSelectedProgrammatically(YES);
     PCWVibrate();
     NSLog(@"[PicsewCC] Picsew broadcast started");
+
+    // Picsew may end the broadcast itself (Auto End) or the system may stop it
+    // outside this module. Poll ReplayKit so the tile cannot stay lit after the
+    // broadcast is already over.
+    [gPCWRecordingWatchdog invalidate];
+    __weak typeof(gPCWModule) weakModule = gPCWModule;
+    gPCWRecordingWatchdog = [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer) {
+        if (!gPCWRecordingActive || !weakModule) {
+            [timer invalidate];
+            return;
+        }
+        if (!PCWRecorderIsRecording()) {
+            NSLog(@"[PicsewCC] external broadcast end detected; turning tile off");
+            PCWFinishRecording();
+        }
+    }];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (gPCWRecordingActive && !PCWRecorderIsRecording()) PCWFinishRecording();
+    });
 }
 
 #pragma mark - Stop
@@ -312,6 +341,10 @@ static void PCWStartPicsewBroadcast(void) {
     // the tile really turns off after the broadcast ends.
     [super setSelected:NO];
     [super refreshState];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.2 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        self->_selected = NO;
+        [super refreshState];
+    });
 }
 
 - (void)setSelected:(BOOL)selected {
