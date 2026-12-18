@@ -6,13 +6,15 @@
 #import <string.h>
 #import <stdlib.h>
 #import <dlfcn.h>
+#import <AudioToolbox/AudioToolbox.h>
 
 // Verified from Picsew.app/PlugIns/ScreenRecording.appex:
 // CFBundleIdentifier = com.sugarmo.ScrollClip.ScreenRecording
 static NSString * const kPicsewBroadcastExtension = @"com.sugarmo.ScrollClip.ScreenRecording";
 static NSString * const kPCWSettingsPath = @"/var/mobile/Library/Preferences/com.minis.picsewcc.plist";
 static NSString * const kPCWIconDirectory = @"/var/mobile/Library/Preferences/PicsewCC";
-static const char kPCWTouchNotification[] = "com.minis.picsewcc.touch";
+static const char kPCWIconChangedNotification[] = "com.minis.picsewcc.iconchanged";
+static int gPCWIconToken = -1;
 
 @protocol PCWReplayKitRecorder <NSObject>
 + (id)sharedRecorder;
@@ -29,22 +31,12 @@ static const char kPCWTouchNotification[] = "com.minis.picsewcc.touch";
 
 static id gPCWModule = nil;
 static id<PCWReplayKitRecorder> gPCWRecorder = nil;
-static NSTimer *gPCWIdleTimer = nil;
-static int gPCWTouchToken = -1;
 static BOOL gPCWRecordingActive = NO;
 static BOOL gPCWSuppressSelection = NO;
 static BOOL gPCWStartPending = NO;
 static NSUInteger gPCWStartGeneration = 0;
 
 #pragma mark - Settings
-
-static NSTimeInterval PCWConfiguredSeconds(void) {
-    NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:kPCWSettingsPath];
-    NSNumber *value = [dict[@"idleSeconds"] isKindOfClass:[NSNumber class]] ? dict[@"idleSeconds"] : nil;
-    NSTimeInterval seconds = value ? value.doubleValue : 8.0;
-    if (seconds < 1.0 || seconds > 120.0) seconds = 8.0;
-    return seconds;
-}
 
 static CGFloat PCWConfiguredIconSize(void) {
     NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:kPCWSettingsPath];
@@ -116,10 +108,9 @@ static void PCWFinishRecording(void) {
     gPCWRecordingActive = NO;
     gPCWStartPending = NO;
     gPCWStartGeneration++;
-    [gPCWIdleTimer invalidate];
-    gPCWIdleTimer = nil;
     gPCWRecorder = nil;
     PCWUpdateTile(NO);
+    AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
     NSLog(@"[PicsewCC] recording stopped");
 }
 
@@ -163,38 +154,15 @@ static void PCWStopRecording(void) {
     });
 }
 
-#pragma mark - Idle timer
-
-static void PCWRestartIdleTimer(void) {
-    if (!gPCWRecordingActive) return;
-    [gPCWIdleTimer invalidate];
-    NSTimeInterval seconds = PCWConfiguredSeconds();
-    gPCWIdleTimer = [NSTimer scheduledTimerWithTimeInterval:seconds repeats:NO block:^(__unused NSTimer *timer) {
-        gPCWIdleTimer = nil;
-        if (!gPCWRecordingActive) return;
-        NSLog(@"[PicsewCC] no touch for %.1f seconds; stopping broadcast", seconds);
-        PCWStopRecording();
-    }];
-}
-
-static void PCWInstallTouchMonitor(void) {
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        int status = notify_register_dispatch(kPCWTouchNotification, &gPCWTouchToken, dispatch_get_main_queue(), ^(__unused int token) {
-            if (gPCWRecordingActive && gPCWIdleTimer) PCWRestartIdleTimer();
-        });
-        if (status != NOTIFY_STATUS_OK) NSLog(@"[PicsewCC] notify registration failed: %d", status);
-    });
-}
+#pragma mark - Recording state
 
 static void PCWBeginRecording(void) {
     if (gPCWRecordingActive) return;
     gPCWStartPending = NO;
     gPCWRecordingActive = YES;
-    PCWInstallTouchMonitor();
     PCWUpdateTile(YES);
-    PCWRestartIdleTimer();
-    NSLog(@"[PicsewCC] Picsew broadcast started; idle timeout %.0fs", PCWConfiguredSeconds());
+    AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
+    NSLog(@"[PicsewCC] Picsew broadcast started");
 }
 
 #pragma mark - Start
@@ -261,7 +229,15 @@ static void PCWStartPicsewBroadcast(void) {
 
 - (instancetype)init {
     self = [super init];
-    if (self) gPCWModule = self;
+    if (self) {
+        gPCWModule = self;
+        notify_register_dispatch(kPCWIconChangedNotification, &gPCWIconToken, dispatch_get_main_queue(), ^(__unused int token) {
+            if (!gPCWModule) return;
+            ((void (*)(id, SEL))objc_msgSend)(gPCWModule, @selector(reconfigureView));
+            ((void (*)(id, SEL))objc_msgSend)(gPCWModule, @selector(refreshState));
+            NSLog(@"[PicsewCC] icon refreshed by preference change");
+        });
+    }
     return self;
 }
 
@@ -290,6 +266,11 @@ static void PCWStartPicsewBroadcast(void) {
     if (gPCWSuppressSelection) return;
 
     if (!selected) {
+        if (gPCWRecordingActive) {
+            NSLog(@"[PicsewCC] second tap: stopping broadcast");
+            PCWStopRecording();
+            return;
+        }
         if (gPCWStartPending) {
             gPCWStartPending = NO;
             gPCWStartGeneration++;

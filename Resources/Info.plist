@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>PicsewCC</string>
-  <key>CFBundleDisplayName</key><string>Picsew 长截图</string>
+  <key>CFBundleName</key><string>Picsew-cc模块</string>
+  <key>CFBundleDisplayName</key><string>Picsew-cc模块</string>
   <key>CFBundleExecutable</key><string>PicsewCC</string>
   <key>CFBundleIdentifier</key><string>com.minis.picsewcc.module</string>
   <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
@@ -27,8 +27,8 @@
   <array><string>iPhoneOS</string></array>
   <key>UIDeviceFamily</key>
   <array><integer>1</integer><integer>2</integer></array>
-  <key>CFBundleShortVersionString</key><string>0.9.0</string>
-  <key>CFBundleVersion</key><string>23</string>
+  <key>CFBundleShortVersionString</key><string>1.0.0</string>
+  <key>CFBundleVersion</key><string>24</string>
   <key>MinimumOSVersion</key><string>15.0</string>
   <key>NSPrincipalClass</key><string>PicsewCC</string>
   <key>CCSPreferencesRootListController</key><string>PCWSettingsController</string>
