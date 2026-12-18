@@ -32,6 +32,8 @@ static NSTimer *gPCWIdleTimer = nil;
 static int gPCWTouchToken = -1;
 static BOOL gPCWRecordingActive = NO;
 static BOOL gPCWSuppressSelection = NO;
+static BOOL gPCWStartPending = NO;
+static NSUInteger gPCWStartGeneration = 0;
 
 #pragma mark - Settings
 
@@ -58,6 +60,8 @@ static void PCWUpdateTile(BOOL selected) {
 
 static void PCWFinishRecording(void) {
     gPCWRecordingActive = NO;
+    gPCWStartPending = NO;
+    gPCWStartGeneration++;
     [gPCWIdleTimer invalidate];
     gPCWIdleTimer = nil;
     gPCWRecorder = nil;
@@ -131,6 +135,7 @@ static void PCWInstallTouchMonitor(void) {
 
 static void PCWBeginRecording(void) {
     if (gPCWRecordingActive) return;
+    gPCWStartPending = NO;
     gPCWRecordingActive = YES;
     PCWInstallTouchMonitor();
     PCWUpdateTile(YES);
@@ -224,11 +229,24 @@ static void PCWStartPicsewBroadcast(void) {
 - (void)setSelected:(BOOL)selected {
     _selected = selected;
     [super refreshState];
-    if (gPCWSuppressSelection || !selected) return;
-    if (gPCWRecordingActive) return;
+    if (gPCWSuppressSelection) return;
 
-    // Keep the tile visually active while setup/start is in flight; revert on error.
-    dispatch_async(dispatch_get_main_queue(), ^{
+    if (!selected) {
+        if (gPCWStartPending) {
+            gPCWStartPending = NO;
+            gPCWStartGeneration++;
+            NSLog(@"[PicsewCC] delayed start cancelled");
+        }
+        return;
+    }
+    if (gPCWRecordingActive || gPCWStartPending) return;
+
+    // User asked for the broadcast to begin two seconds after tapping the tile.
+    gPCWStartPending = YES;
+    NSUInteger generation = ++gPCWStartGeneration;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!gPCWStartPending || generation != gPCWStartGeneration) return;
+        gPCWStartPending = NO;
         PCWStartPicsewBroadcast();
     });
 }
