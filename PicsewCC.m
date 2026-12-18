@@ -1,6 +1,5 @@
 #import <UIKit/UIKit.h>
-#import <ControlCenterUIKit/CCUIContentModule-Protocol.h>
-#import <ControlCenterUIKit/CCUIContentModuleContext.h>
+#import <ControlCenterUIKit/CCUIToggleModule.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <notify.h>
@@ -15,6 +14,11 @@ static NSString * const kPicsewBroadcastExtension = @"com.sugarmo.ScrollClip.Scr
 static NSString * const kPCWSettingsPath = @"/var/mobile/Library/Preferences/com.minis.picsewcc.plist";
 static NSString * const kPCWIconDirectory = @"/var/mobile/Library/Preferences/PicsewCC";
 static const char kPCWIconChangedNotification[] = "com.minis.picsewcc.iconchanged";
+
+// Stock CC toggle glyph image view is anchored at the tile origin. Use a
+// tile-sized transparent canvas and center the logo inside it, so the P stays
+// visually centered at every icon size.
+static const CGFloat kPCWTileCanvasSize = 56.0;
 
 @protocol PCWReplayKitRecorder <NSObject>
 + (id)sharedRecorder;
@@ -31,6 +35,10 @@ static const char kPCWIconChangedNotification[] = "com.minis.picsewcc.iconchange
 
 static id gPCWModule = nil;
 static id<PCWReplayKitRecorder> gPCWRecorder = nil;
+static BOOL gPCWRecordingActive = NO;
+static BOOL gPCWStartPending = NO;
+static BOOL gPCWSuppressSelection = NO;
+static NSUInteger gPCWStartGeneration = 0;
 static int gPCWIconToken = -1;
 
 #pragma mark - Settings and glyph
@@ -82,10 +90,11 @@ static UIImage *PCWCropTransparentGlyph(UIImage *image) {
     return result;
 }
 
-static UIImage *PCWResizeGlyph(UIImage *image) {
+static UIImage *PCWCreateGlyphCanvas(UIImage *image) {
     if (!image) return nil;
-    CGFloat pointSize = PCWConfiguredIconSize();
-    CGSize canvas = CGSizeMake(pointSize, pointSize);
+    CGFloat targetSize = PCWConfiguredIconSize();
+    CGFloat canvasSide = kPCWTileCanvasSize;
+    CGSize canvas = CGSizeMake(canvasSide, canvasSide);
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
     format.scale = UIScreen.mainScreen.scale;
     format.opaque = NO;
@@ -93,15 +102,15 @@ static UIImage *PCWResizeGlyph(UIImage *image) {
     return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
         CGSize source = image.size;
         if (source.width <= 0.0 || source.height <= 0.0) return;
-        CGFloat scale = MIN(pointSize / source.width, pointSize / source.height);
+        CGFloat scale = MIN(targetSize / source.width, targetSize / source.height);
         CGSize drawSize = CGSizeMake(source.width * scale, source.height * scale);
-        CGRect rect = CGRectMake((pointSize - drawSize.width) / 2.0, (pointSize - drawSize.height) / 2.0, drawSize.width, drawSize.height);
+        CGRect rect = CGRectMake((canvasSide - drawSize.width) / 2.0, (canvasSide - drawSize.height) / 2.0, drawSize.width, drawSize.height);
         [image drawInRect:rect];
     }];
 }
 
 static UIImage *PCWLoadCustomGlyph(void) {
-    NSString *bundlePath = [[NSBundle bundleForClass:NSClassFromString(@"PicsewCCModule") ?: [NSObject class]] bundlePath];
+    NSString *bundlePath = [[NSBundle bundleForClass:NSClassFromString(@"PicsewCC") ?: [NSObject class]] bundlePath];
     NSMutableArray<NSString *> *roots = [NSMutableArray array];
     if (bundlePath) [roots addObject:[bundlePath stringByAppendingPathComponent:@"CustomIcons"]];
     [roots addObject:kPCWIconDirectory];
@@ -125,40 +134,47 @@ static UIImage *PCWLoadCustomGlyph(void) {
     return nil;
 }
 
-static UIImage *PCWLoadGlyphForTile(void) {
+static UIImage *PCWLoadGlyph(void) {
     UIImage *image = PCWLoadCustomGlyph();
     if (!image) {
-        NSBundle *bundle = [NSBundle bundleForClass:NSClassFromString(@"PicsewCCModule") ?: [NSObject class]];
+        NSBundle *bundle = [NSBundle bundleForClass:NSClassFromString(@"PicsewCC") ?: [NSObject class]];
         image = [UIImage imageNamed:@"Icon" inBundle:bundle compatibleWithTraitCollection:nil];
     }
-    if (!image) return [UIImage systemImageNamed:@"record.circle"];
-    return PCWResizeGlyph(PCWCropTransparentGlyph(image));
+    if (!image) return nil;
+    return PCWCreateGlyphCanvas(PCWCropTransparentGlyph(image));
 }
 
-#pragma mark - Haptics / recording state
+#pragma mark - Recording state
 
 static void PCWVibrate(void) {
     AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
 }
 
-static void PCWSetTileActive(BOOL active) {
+static void PCWSetSelectedProgrammatically(BOOL selected) {
     if (!gPCWModule) return;
     if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{ PCWSetTileActive(active); });
+        dispatch_async(dispatch_get_main_queue(), ^{ PCWSetSelectedProgrammatically(selected); });
         return;
     }
-    ((void (*)(id, SEL, BOOL))objc_msgSend)(gPCWModule, @selector(setTileActive:), active);
+    gPCWSuppressSelection = YES;
+    ((void (*)(id, SEL, BOOL))objc_msgSend)(gPCWModule, @selector(setSelected:), selected);
+    gPCWSuppressSelection = NO;
 }
 
 static void PCWFinishRecording(void) {
+    gPCWRecordingActive = NO;
+    gPCWStartPending = NO;
+    gPCWStartGeneration++;
     gPCWRecorder = nil;
-    PCWSetTileActive(NO);
+    PCWSetSelectedProgrammatically(NO);
     PCWVibrate();
     NSLog(@"[PicsewCC] recording stopped");
 }
 
 static void PCWBeginRecording(void) {
-    PCWSetTileActive(YES);
+    gPCWRecordingActive = YES;
+    gPCWStartPending = NO;
+    PCWSetSelectedProgrammatically(YES);
     PCWVibrate();
     NSLog(@"[PicsewCC] Picsew broadcast started");
 }
@@ -211,14 +227,14 @@ static void PCWStartPicsewBroadcast(void) {
     Class recorderClass = NSClassFromString(@"RPScreenRecorder");
     if (!recorderClass || ![recorderClass respondsToSelector:@selector(sharedRecorder)]) {
         NSLog(@"[PicsewCC] RPScreenRecorder unavailable");
-        PCWSetTileActive(NO);
+        PCWSetSelectedProgrammatically(NO);
         return;
     }
 
     id<PCWReplayKitRecorder> recorder = ((id (*)(id, SEL))objc_msgSend)(recorderClass, @selector(sharedRecorder));
     if (!recorder) {
         NSLog(@"[PicsewCC] RPScreenRecorder.sharedRecorder unavailable");
-        PCWSetTileActive(NO);
+        PCWSetSelectedProgrammatically(NO);
         return;
     }
     gPCWRecorder = recorder;
@@ -230,14 +246,14 @@ static void PCWStartPicsewBroadcast(void) {
         if (setupError) {
             NSLog(@"[PicsewCC] setup broadcast failed: %@", setupError);
             gPCWRecorder = nil;
-            PCWSetTileActive(NO);
+            PCWSetSelectedProgrammatically(NO);
             return;
         }
         [recorder startSystemBroadcastWithHandler:^(NSError *startError) {
             if (startError) {
                 NSLog(@"[PicsewCC] start broadcast failed: %@", startError);
                 gPCWRecorder = nil;
-                PCWSetTileActive(NO);
+                PCWSetSelectedProgrammatically(NO);
                 return;
             }
             dispatch_async(dispatch_get_main_queue(), ^{ PCWBeginRecording(); });
@@ -245,148 +261,71 @@ static void PCWStartPicsewBroadcast(void) {
     }];
 }
 
-#pragma mark - Tile UI
+#pragma mark - Module
 
-@class PCWModule;
-
-@interface PCWTileController : UIViewController <CCUIContentModuleContentViewController>
-@property (nonatomic, weak) PCWModule *module;
-@property (nonatomic, strong) UIButton *tileButton;
-@property (nonatomic, strong) UIImageView *glyphView;
-@property (nonatomic, strong) NSLayoutConstraint *glyphWidth;
-@property (nonatomic, strong) NSLayoutConstraint *glyphHeight;
-@property (nonatomic, assign) BOOL recordingActive;
-- (void)refreshGlyph;
+@interface PicsewCC : CCUIToggleModule {
+    BOOL _selected;
+}
 @end
 
-@interface PCWModule : NSObject <CCUIContentModule>
-@property (nonatomic, strong) PCWTileController *tileController;
-@property (nonatomic, strong) CCUIContentModuleContext *contentModuleContext;
-@property (nonatomic, assign) BOOL recordingActive;
-@property (nonatomic, assign) BOOL startPending;
-@property (nonatomic, assign) NSUInteger startGeneration;
-- (void)handleTileTap;
-- (void)setTileActive:(BOOL)active;
-@end
-
-@implementation PCWTileController
-
-- (CGFloat)preferredExpandedContentHeight { return 160.0; }
-- (CGFloat)preferredExpandedContentWidth { return 360.0; }
-- (BOOL)providesOwnPlatter { return NO; }
-- (BOOL)shouldBeginTransitionToExpandedContentModule { return NO; }
-- (BOOL)shouldFinishTransitionToExpandedContentModule { return YES; }
-- (BOOL)canDismissPresentedContent { return YES; }
-
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.view.backgroundColor = UIColor.clearColor;
-
-    self.tileButton = [UIButton buttonWithType:UIButtonTypeCustom];
-    self.tileButton.translatesAutoresizingMaskIntoConstraints = NO;
-    self.tileButton.accessibilityLabel = @"Picsew 长截图录制";
-    [self.tileButton addTarget:self action:@selector(tileTapped) forControlEvents:UIControlEventTouchUpInside];
-
-    self.glyphView = [[UIImageView alloc] initWithImage:PCWLoadGlyphForTile()];
-    self.glyphView.translatesAutoresizingMaskIntoConstraints = NO;
-    self.glyphView.contentMode = UIViewContentModeScaleAspectFit;
-    self.glyphView.userInteractionEnabled = NO;
-    [self.tileButton addSubview:self.glyphView];
-    [self.view addSubview:self.tileButton];
-
-    CGFloat size = PCWConfiguredIconSize();
-    self.glyphWidth = [self.glyphView.widthAnchor constraintEqualToConstant:size];
-    self.glyphHeight = [self.glyphView.heightAnchor constraintEqualToConstant:size];
-    [NSLayoutConstraint activateConstraints:@[
-        [self.tileButton.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [self.tileButton.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [self.tileButton.topAnchor constraintEqualToAnchor:self.view.topAnchor],
-        [self.tileButton.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
-        [self.glyphView.centerXAnchor constraintEqualToAnchor:self.tileButton.centerXAnchor],
-        [self.glyphView.centerYAnchor constraintEqualToAnchor:self.tileButton.centerYAnchor],
-        self.glyphWidth,
-        self.glyphHeight
-    ]];
-}
-
-- (void)viewWillAppear:(BOOL)animated {
-    [super viewWillAppear:animated];
-    [self refreshGlyph];
-}
-
-- (void)refreshGlyph {
-    if (![NSThread isMainThread]) {
-        dispatch_async(dispatch_get_main_queue(), ^{ [self refreshGlyph]; });
-        return;
-    }
-    self.glyphView.image = PCWLoadGlyphForTile();
-    CGFloat size = PCWConfiguredIconSize();
-    self.glyphWidth.constant = size;
-    self.glyphHeight.constant = size;
-    [self.view setNeedsLayout];
-}
-
-- (void)setRecordingActive:(BOOL)recordingActive {
-    _recordingActive = recordingActive;
-    self.glyphView.alpha = recordingActive ? 0.72 : 1.0;
-}
-
-- (void)tileTapped {
-    [self.module handleTileTap];
-}
-
-@end
-
-@implementation PCWModule
-@synthesize contentModuleContext = _contentModuleContext;
+@implementation PicsewCC
 
 - (instancetype)init {
     self = [super init];
     if (self) {
         gPCWModule = self;
-        _tileController = [PCWTileController new];
-        _tileController.module = self;
         notify_register_dispatch(kPCWIconChangedNotification, &gPCWIconToken, dispatch_get_main_queue(), ^(__unused int token) {
             if (!gPCWModule) return;
-            [((PCWModule *)gPCWModule).tileController refreshGlyph];
+            if ([gPCWModule respondsToSelector:@selector(reconfigureView)]) {
+                ((void (*)(id, SEL))objc_msgSend)(gPCWModule, @selector(reconfigureView));
+            }
+            [gPCWModule refreshState];
             NSLog(@"[PicsewCC] tile glyph refreshed");
         });
     }
     return self;
 }
 
-- (UIViewController<CCUIContentModuleContentViewController> *)contentViewController {
-    return self.tileController;
+- (UIImage *)iconGlyph {
+    UIImage *glyph = PCWLoadGlyph();
+    return glyph ?: [UIImage systemImageNamed:@"record.circle"];
 }
 
-- (UIViewController *)backgroundViewController { return nil; }
-- (CCUIContentModuleContext *)contentModuleContext { return _contentModuleContext; }
-- (void)setContentModuleContext:(id)context { _contentModuleContext = context; }
+- (UIImage *)selectedIconGlyph {
+    UIImage *glyph = PCWLoadGlyph();
+    return glyph ?: [UIImage systemImageNamed:@"record.circle.fill"];
+}
 
-- (void)handleTileTap {
-    if (self.recordingActive) {
-        self.recordingActive = NO;
-        [self.tileController setRecordingActive:NO];
-        PCWStopRecording();
+- (UIColor *)selectedColor { return UIColor.systemRedColor; }
+- (BOOL)isSelected { return _selected; }
+
+- (void)setSelected:(BOOL)selected {
+    _selected = selected;
+    [super refreshState];
+    if (gPCWSuppressSelection) return;
+
+    if (!selected) {
+        if (gPCWRecordingActive) {
+            NSLog(@"[PicsewCC] second tap: stopping broadcast");
+            PCWStopRecording();
+            return;
+        }
+        if (gPCWStartPending) {
+            gPCWStartPending = NO;
+            gPCWStartGeneration++;
+            NSLog(@"[PicsewCC] delayed start cancelled");
+        }
         return;
     }
-    if (self.startPending) {
-        self.startPending = NO;
-        self.startGeneration++;
-        NSLog(@"[PicsewCC] delayed start cancelled");
-        return;
-    }
-    self.startPending = YES;
-    NSUInteger generation = ++self.startGeneration;
+
+    if (gPCWRecordingActive || gPCWStartPending) return;
+
+    gPCWStartPending = YES;
+    NSUInteger generation = ++gPCWStartGeneration;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if (!self.startPending || generation != self.startGeneration) return;
-        self.startPending = NO;
+        if (!gPCWStartPending || generation != gPCWStartGeneration) return;
+        gPCWStartPending = NO;
         PCWStartPicsewBroadcast();
     });
-}
-
-- (void)setTileActive:(BOOL)active {
-    self.recordingActive = active;
-    [self.tileController setRecordingActive:active];
 }
 @end
