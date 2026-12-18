@@ -358,6 +358,7 @@ static void PCWStartPicsewBroadcast(void) {
 }
 
 - (UIViewController *)backgroundViewController { return nil; }
+- (CCUIContentModuleContext *)contentModuleContext { return _contentModuleContext; }
 - (void)setContentModuleContext:(id)context { self.contentModuleContext = context; }
 
 - (void)handleTileTap {
