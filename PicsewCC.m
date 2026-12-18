@@ -5,6 +5,7 @@
 #import <notify.h>
 #import <string.h>
 #import <stdlib.h>
+#import <dlfcn.h>
 
 // Verified from Picsew.app/PlugIns/ScreenRecording.appex:
 // CFBundleIdentifier = com.sugarmo.ScrollClip.ScreenRecording
@@ -140,6 +141,10 @@ static void PCWBeginRecording(void) {
 #pragma mark - Start
 
 static void PCWStartPicsewBroadcast(void) {
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        dlopen("/System/Library/Frameworks/ReplayKit.framework/ReplayKit", RTLD_LAZY);
+    });
     Class recorderClass = NSClassFromString(@"RPScreenRecorder");
     if (!recorderClass || ![recorderClass respondsToSelector:@selector(sharedRecorder)]) {
         NSLog(@"[PicsewCC] RPScreenRecorder unavailable");

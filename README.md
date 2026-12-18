@@ -1,4 +1,4 @@
-# PicsewCC 0.6.0 — 直接启动 Picsew 广播
+# PicsewCC 0.6.1 — 直接启动 Picsew 广播
 
 面向 iOS 15–17.3.1、CCSupport。
 
@@ -25,4 +25,4 @@
 
 直接启动系统广播使用了 ReplayKit 私有方法 `setupSystemBroadcastWithExtension:handler:` 和 `startSystemBroadcastWithHandler:`，未在 App Store 公开，需在目标设备验证。停止接口也依赖私有 ReplayKit 行为。若自动停止失败，请在系统录屏状态栏手动停止。该版本尚未经过完整真机流程验证。
 
-先卸载旧版 `com.minis.picsewcc`，Respring，安装 0.6.0 对应包（roothide 用 roothide 包），再 Respring。
+先卸载旧版 `com.minis.picsewcc`，Respring，安装 0.6.1 对应包（roothide 用 roothide 包），再 Respring。
