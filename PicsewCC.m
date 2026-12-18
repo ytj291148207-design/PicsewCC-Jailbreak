@@ -71,7 +71,9 @@ static UIImage *PCWCropTransparentGlyph(UIImage *image) {
     NSUInteger minX = width, minY = height, maxX = 0, maxY = 0;
     for (NSUInteger y = 0; y < height; y++) {
         for (NSUInteger x = 0; x < width; x++) {
-            if (alpha[y * bytesPerRow + x] <= 3) continue;
+            // Ignore faint glow. The Picsew logo has a soft right-side glow;
+            // centering only the solid body avoids an optical left shift.
+            if (alpha[y * bytesPerRow + x] <= 96) continue;
             if (x < minX) minX = x;
             if (x > maxX) maxX = x;
             if (y < minY) minY = y;
