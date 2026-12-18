@@ -27,10 +27,11 @@
   <array><string>iPhoneOS</string></array>
   <key>UIDeviceFamily</key>
   <array><integer>1</integer><integer>2</integer></array>
-  <key>CFBundleShortVersionString</key><string>0.4.9</string>
-  <key>CFBundleVersion</key><string>15</string>
+  <key>CFBundleShortVersionString</key><string>0.5.0</string>
+  <key>CFBundleVersion</key><string>16</string>
   <key>MinimumOSVersion</key><string>15.0</string>
   <key>NSPrincipalClass</key><string>PicsewCC</string>
+  <key>CCSPreferencesRootListController</key><string>PCWSettingsController</string>
   <key>CCSGetModuleSizeAtRuntime</key><false/>
   <key>ModuleSize</key>
   <dict><key>columns</key><string>1</string><key>rows</key><string>1</string></dict>

@@ -1,22 +1,27 @@
-# PicsewCC 0.4.9
+# PicsewCC 0.5.0 — 全自动实验版
 
-面向 iOS 15–17.3.1、CCSupport 的 Picsew 控制中心启动模块。
+面向 iOS 15–17.3.1、CCSupport。
 
-## 本次重点修复
+## 使用流程
 
-对比你提供的可正常显示的 CCLightTime roothide deb 后，发现它使用：
+1. 在“设置 → 控制中心”点 **Picsew 长截图** 右侧箭头，设置“无触摸自动停止录屏”秒数（1–120 秒，默认 8 秒）。
+2. 在控制中心点击 **Picsew 长截图** 模块。
+3. 模块自动打开系统 ReplayKit 广播选择面板，自动选择 **Picsew** 行并点 **开始录制/开始直播**。
+4. 系统倒计时结束后开始录屏，模块进入录制状态；任何 App 内的触摸会重置无触摸计时器。
+5. 连续 `设定秒数` 没有任何触摸后，模块调用 ReplayKit 停止系统广播。
+6. 录屏结束后打开 Picsew 查看滚动长截图。
 
-- `-Wl,-fixup_chains`；
-- arm64 + arm64e 通用模块；
-- roothide 专用 `@loader_path/.jbroot/...` install_name；
-- 不把 ControlCenterUIKit 作为链接依赖拖进模块。
+## 实现说明
 
-0.4.9 按这个方式构建：macOS-15 runner、chained fixups、arm64/arm64e rootless bundle，再重打 roothide deb。此前 Linux arm64-only/旧 ABI 方案可能导致模块在设置中出现、但 Control Center 实例加载不成功。
+- 模块安装为 `Library/ControlCenter/Bundles/PicsewCC.bundle`。
+- `PicsewIdle.dylib` 注入带 `UIApplication` 类的进程，只做一件事：用 `notify_post` 发出 `com.minis.picsewcc.touch`。
+- 模块通过 `notify_register_dispatch` 监听触摸，并重置 NSTimer。
+- 停止录屏优先查找 ReplayKit 的 `RPDaemonProxy`/私有实现并调用 `stopSystemBroadcastWithHandler:`；不可用时回退 `com.apple.replayd` 的 XPC 接口。
+- 模块和 `PicsewIdle.dylib` 使用 macOS 构建的 arm64+arm64e、chained fixups；roothide 包使用 `@loader_path/.jbroot/...` 加载路径。
+- 不使用 `UIApplication sendEvent:` 的跨进程 CFNotification 发布，不模拟系统触摸测试，不隐藏系统选择器。
 
-模块不使用全局触摸 hook、不调用 replayd 私有停止、不扫描系统窗口。点击模块后尝试打开标准 ReplayKit picker，由用户选择 Picsew 并确认；结束依靠 Picsew Auto End。
+## 风险
 
-## 安装
+这是全自动实验版：自动点击系统广播面板依赖面板的界面层级和中文文案，iOS 版本或语言不同可能失败并停在系统面板；私有 `replayd` 停止接口在不同系统上签名/服务名可能不同。若自动停止失败，请按系统录屏停止方式手动结束。该版本尚未经过真机完整流程验证。
 
-先卸载旧版 `com.minis.picsewcc`，Respring，再安装匹配包。你的设备是 roothide，使用 `PicsewCC-0.4.9-roothide.deb`。安装后再次 Respring；若设置中已有旧 Picsew 项，移除后重新添加。
-
-0.4.9 是针对模块加载路径和 chained fixups 的新构建，仍需真机验证。
+先卸载旧版 `com.minis.picsewcc`，Respring，安装 0.5.0 对应包（roothide 用 roothide 包），再 Respring。

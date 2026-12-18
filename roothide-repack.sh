@@ -13,11 +13,18 @@ fi
 bundle="$root/Library/ControlCenter/Bundles/PicsewCC.bundle"
 test -x "$bundle/PicsewCC"
 install_name_tool -id '@loader_path/.jbroot/Library/ControlCenter/Bundles/PicsewCC.bundle/PicsewCC' "$bundle/PicsewCC"
+if command -v ldid >/dev/null 2>&1; then ldid -S "$bundle/PicsewCC" || true; fi
 
-if command -v ldid >/dev/null 2>&1; then
-    ldid -S "$bundle/PicsewCC" || true
+if [[ -d "$root/Library/MobileSubstrate/DynamicLibraries" ]]; then
+    for dylib in "$root/Library/MobileSubstrate/DynamicLibraries/"*.dylib; do
+        [[ -f "$dylib" ]] || continue
+        base="$(basename "$dylib")"
+        install_name_tool -id "@loader_path/.jbroot/Library/MobileSubstrate/DynamicLibraries/$base" "$dylib"
+        if command -v ldid >/dev/null 2>&1; then ldid -S "$dylib" || true; fi
+    done
 fi
-sed -i.bak 's/^Architecture:.*/Architecture: iphoneos-arm64e/; s/^Version:.*/Version: 0.4.9+roothide.1/' "$root/DEBIAN/control"
+
+sed -i.bak 's/^Architecture:.*/Architecture: iphoneos-arm64e/; s/^Version:.*/Version: 0.5.0+roothide.1/' "$root/DEBIAN/control"
 rm -f "$root/DEBIAN/control.bak"
 mkdir -p "$(dirname "$dst")"
-dpkg-deb --build --root-owner-group "$root" "$dst"
+dpkg-deb -Zlzma --root-owner-group -b "$root" "$dst" || dpkg-deb -Zgzip --root-owner-group -b "$root" "$dst"
