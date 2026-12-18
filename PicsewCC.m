@@ -159,7 +159,11 @@ static void PCWSetSelectedProgrammatically(BOOL selected) {
         return;
     }
     gPCWSuppressSelection = YES;
-    ((void (*)(id, SEL, BOOL))objc_msgSend)(gPCWModule, @selector(setSelected:), selected);
+    if (!selected && [gPCWModule respondsToSelector:@selector(forceInactive)]) {
+        ((void (*)(id, SEL))objc_msgSend)(gPCWModule, @selector(forceInactive));
+    } else {
+        ((void (*)(id, SEL, BOOL))objc_msgSend)(gPCWModule, @selector(setSelected:), selected);
+    }
     gPCWSuppressSelection = NO;
 }
 
@@ -268,6 +272,7 @@ static void PCWStartPicsewBroadcast(void) {
 @interface PicsewCC : CCUIToggleModule {
     BOOL _selected;
 }
+- (void)forceInactive;
 @end
 
 @implementation PicsewCC
@@ -301,8 +306,17 @@ static void PCWStartPicsewBroadcast(void) {
 - (UIColor *)selectedColor { return UIColor.systemRedColor; }
 - (BOOL)isSelected { return _selected; }
 
+- (void)forceInactive {
+    _selected = NO;
+    // CCUIToggleModule keeps its own selected state as well. Synchronize it so
+    // the tile really turns off after the broadcast ends.
+    [super setSelected:NO];
+    [super refreshState];
+}
+
 - (void)setSelected:(BOOL)selected {
     _selected = selected;
+    [super setSelected:selected];
     [super refreshState];
     if (gPCWSuppressSelection) return;
 
