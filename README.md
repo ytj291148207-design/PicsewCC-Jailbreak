@@ -1,4 +1,4 @@
-# PicsewCC 0.5.0 — 全自动实验版
+# PicsewCC 0.5.1 — 全自动实验版
 
 面向 iOS 15–17.3.1、CCSupport。
 
@@ -24,4 +24,4 @@
 
 这是全自动实验版：自动点击系统广播面板依赖面板的界面层级和中文文案，iOS 版本或语言不同可能失败并停在系统面板；私有 `replayd` 停止接口在不同系统上签名/服务名可能不同。若自动停止失败，请按系统录屏停止方式手动结束。该版本尚未经过真机完整流程验证。
 
-先卸载旧版 `com.minis.picsewcc`，Respring，安装 0.5.0 对应包（roothide 用 roothide 包），再 Respring。
+先卸载旧版 `com.minis.picsewcc`，Respring，安装 0.5.1 对应包（roothide 用 roothide 包），再 Respring。

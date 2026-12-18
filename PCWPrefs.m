@@ -27,6 +27,8 @@ static void PCWWriteIdleSeconds(float seconds) {
 @implementation PCWSettingsController
 - (void)setSpecifier:(id)specifier {}
 - (void)setParentController:(id)parentController {}
+- (void)setRootController:(id)rootController {}
+- (void)setPreferenceValue:(id)value specifier:(id)specifier {}
 
 - (void)viewDidLoad {
     [super viewDidLoad];
