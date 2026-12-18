@@ -120,15 +120,10 @@ static void PCWWriteIdleSeconds(float seconds) {
 }
 
 - (void)showIconDirectoryAlert {
+    NSString *message = [NSString stringWithFormat:@"未打开 Filza。\n\n请通过 Filza/SSH 访问：\n%@\n\n替换 Icon@3x.png（推荐 144×144 透明 PNG）后 Respring。", kPCWIconDirectory];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"图标素材目录"
-        message:[NSString stringWithFormat:@"未打开 Filza。
-
-请通过 Filza/SSH 访问：
-%@
-
-替换 Icon@3x.png（推荐 144×144 透明 PNG）后 Respring。", kPCWIconDirectory]
-        preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionCancel handler:nil]];
+        message:message preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleCancel handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
 }
 @end
