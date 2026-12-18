@@ -46,6 +46,45 @@ static CGFloat PCWConfiguredIconSize(void) {
     return size;
 }
 
+static UIImage *PCWCropTransparentGlyph(UIImage *image) {
+    CGImageRef cgImage = image.CGImage;
+    if (!cgImage) return image;
+    NSUInteger width = CGImageGetWidth(cgImage);
+    NSUInteger height = CGImageGetHeight(cgImage);
+    if (width < 2 || height < 2) return image;
+
+    NSUInteger bytesPerRow = width;
+    uint8_t *alpha = calloc(height * bytesPerRow, sizeof(uint8_t));
+    if (!alpha) return image;
+    CGContextRef context = CGBitmapContextCreate(alpha, width, height, 8, bytesPerRow, NULL, kCGImageAlphaOnly);
+    if (!context) {
+        free(alpha);
+        return image;
+    }
+    CGContextDrawImage(context, CGRectMake(0, 0, width, height), cgImage);
+
+    NSUInteger minX = width, minY = height, maxX = 0, maxY = 0;
+    for (NSUInteger y = 0; y < height; y++) {
+        for (NSUInteger x = 0; x < width; x++) {
+            if (alpha[y * bytesPerRow + x] <= 3) continue;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+    }
+    CGContextRelease(context);
+    free(alpha);
+    if (minX == width || minY == height) return image;
+
+    CGRect crop = CGRectMake(minX, minY, maxX - minX + 1, maxY - minY + 1);
+    CGImageRef cropped = CGImageCreateWithImageInRect(cgImage, crop);
+    if (!cropped) return image;
+    UIImage *result = [UIImage imageWithCGImage:cropped scale:image.scale orientation:image.imageOrientation];
+    CGImageRelease(cropped);
+    return result;
+}
+
 static UIImage *PCWResizeGlyph(UIImage *image) {
     if (!image) return nil;
     CGFloat pointSize = PCWConfiguredIconSize();
@@ -243,18 +282,18 @@ static void PCWStartPicsewBroadcast(void) {
 
 - (UIImage *)iconGlyph {
     UIImage *custom = PCWLoadCustomGlyph();
-    if (custom) return PCWResizeGlyph(custom);
+    if (custom) return PCWResizeGlyph(PCWCropTransparentGlyph(custom));
     NSBundle *bundle = [NSBundle bundleForClass:[self class]];
     UIImage *image = [UIImage imageNamed:@"Icon" inBundle:bundle compatibleWithTraitCollection:nil];
-    return PCWResizeGlyph(image) ?: [UIImage systemImageNamed:@"record.circle"];
+    return PCWResizeGlyph(PCWCropTransparentGlyph(image)) ?: [UIImage systemImageNamed:@"record.circle"];
 }
 
 - (UIImage *)selectedIconGlyph {
     UIImage *custom = PCWLoadCustomGlyph();
-    if (custom) return PCWResizeGlyph(custom);
+    if (custom) return PCWResizeGlyph(PCWCropTransparentGlyph(custom));
     NSBundle *bundle = [NSBundle bundleForClass:[self class]];
     UIImage *image = [UIImage imageNamed:@"Icon" inBundle:bundle compatibleWithTraitCollection:nil];
-    return PCWResizeGlyph(image) ?: [UIImage systemImageNamed:@"record.circle.fill"];
+    return PCWResizeGlyph(PCWCropTransparentGlyph(image)) ?: [UIImage systemImageNamed:@"record.circle.fill"];
 }
 
 - (UIColor *)selectedColor { return UIColor.systemRedColor; }
