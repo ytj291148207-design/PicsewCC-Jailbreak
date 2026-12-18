@@ -46,9 +46,39 @@ static NSTimeInterval PCWConfiguredSeconds(void) {
     return seconds;
 }
 
+static CGFloat PCWConfiguredIconSize(void) {
+    NSDictionary *dict = [NSDictionary dictionaryWithContentsOfFile:kPCWSettingsPath];
+    NSNumber *value = [dict[@"iconSize"] isKindOfClass:[NSNumber class]] ? dict[@"iconSize"] : nil;
+    CGFloat size = value ? value.doubleValue : 24.0;
+    if (size < 8.0 || size > 48.0) size = 24.0;
+    return size;
+}
+
+static UIImage *PCWResizeGlyph(UIImage *image) {
+    if (!image) return nil;
+    CGFloat pointSize = PCWConfiguredIconSize();
+    CGSize canvas = CGSizeMake(pointSize, pointSize);
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat defaultFormat];
+    format.scale = UIScreen.mainScreen.scale;
+    format.opaque = NO;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:canvas format:format];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        CGSize source = image.size;
+        if (source.width <= 0.0 || source.height <= 0.0) return;
+        CGFloat scale = MIN(pointSize / source.width, pointSize / source.height);
+        CGSize drawSize = CGSizeMake(source.width * scale, source.height * scale);
+        CGRect rect = CGRectMake((pointSize - drawSize.width) / 2.0, (pointSize - drawSize.height) / 2.0, drawSize.width, drawSize.height);
+        [image drawInRect:rect];
+    }];
+}
+
 #pragma mark - Custom glyph
 
 static UIImage *PCWLoadCustomGlyph(void) {
+    NSString *bundlePath = [[NSBundle bundleForClass:NSClassFromString(@"PicsewCC") ?: [NSObject class]] bundlePath];
+    NSMutableArray<NSString *> *roots = [NSMutableArray array];
+    if (bundlePath) [roots addObject:[bundlePath stringByAppendingPathComponent:@"CustomIcons"]];
+    [roots addObject:kPCWIconDirectory];
     NSArray<NSArray *> *candidates = @[
         @[@"Icon@3x.png", @3.0],
         @[@"Glyph@3x.png", @3.0],
@@ -57,12 +87,14 @@ static UIImage *PCWLoadCustomGlyph(void) {
         @[@"Icon.png", @1.0],
         @[@"Glyph.png", @1.0]
     ];
-    for (NSArray *candidate in candidates) {
-        NSString *path = [kPCWIconDirectory stringByAppendingPathComponent:candidate[0]];
-        NSData *data = [NSData dataWithContentsOfFile:path];
-        if (!data) continue;
-        UIImage *image = [UIImage imageWithData:data scale:[candidate[1] doubleValue]];
-        if (image.CGImage) return image;
+    for (NSString *customRoot in roots) {
+        for (NSArray *candidate in candidates) {
+            NSString *path = [customRoot stringByAppendingPathComponent:candidate[0]];
+            NSData *data = [NSData dataWithContentsOfFile:path];
+            if (!data) continue;
+            UIImage *image = [UIImage imageWithData:data scale:[candidate[1] doubleValue]];
+            if (image.CGImage) return image;
+        }
     }
     return nil;
 }
@@ -235,18 +267,18 @@ static void PCWStartPicsewBroadcast(void) {
 
 - (UIImage *)iconGlyph {
     UIImage *custom = PCWLoadCustomGlyph();
-    if (custom) return custom;
+    if (custom) return PCWResizeGlyph(custom);
     NSBundle *bundle = [NSBundle bundleForClass:[self class]];
     UIImage *image = [UIImage imageNamed:@"Icon" inBundle:bundle compatibleWithTraitCollection:nil];
-    return image ?: [UIImage systemImageNamed:@"record.circle"];
+    return PCWResizeGlyph(image) ?: [UIImage systemImageNamed:@"record.circle"];
 }
 
 - (UIImage *)selectedIconGlyph {
     UIImage *custom = PCWLoadCustomGlyph();
-    if (custom) return custom;
+    if (custom) return PCWResizeGlyph(custom);
     NSBundle *bundle = [NSBundle bundleForClass:[self class]];
     UIImage *image = [UIImage imageNamed:@"Icon" inBundle:bundle compatibleWithTraitCollection:nil];
-    return image ?: [UIImage systemImageNamed:@"record.circle.fill"];
+    return PCWResizeGlyph(image) ?: [UIImage systemImageNamed:@"record.circle.fill"];
 }
 
 - (UIColor *)selectedColor { return UIColor.systemRedColor; }

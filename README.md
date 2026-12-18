@@ -1,29 +1,34 @@
-# PicsewCC 0.8.0 — 透明磁贴 + 自定义图标
+# PicsewCC 0.9.0 — 透明图标与可调尺寸
 
 面向 iOS 15–17.3.1、CCSupport。
 
-## 行为
+## 功能
 
-1. 点击模块后等待 2 秒，模块直接调用 ReplayKit 私有接口启动 Picsew 系统广播扩展：
-   `com.sugarmo.ScrollClip.ScreenRecording`
-2. 不弹系统 App 选择面板；模块磁贴变成红色表示录制中。
-3. 任意 App 内触摸会重置无触摸计时器；连续设定秒数无触摸后停止广播。
-4. 停止、启动失败或取消后，模块磁贴恢复关闭状态。
+- 点击控制中心 **Picsew 长截图**：延时 2 秒后直接启动 Picsew 系统广播扩展 `com.sugarmo.ScrollClip.ScreenRecording`；
+- 不弹系统 App 选择面板；
+- 任意 App 内触摸重置计时，连续设定秒数无触摸后停止广播；
+- 停止或失败后模块恢复关闭状态；
+- 透明 Picsew P 磁贴；可在设置页调整图标尺寸、替换图标素材；
+- 设置页可设置无触摸自动停止秒数（1–120 秒）和图标尺寸（8–48 pt）。
 
-## 图标
+## 图标素材目录
 
-控制中心磁贴已改为透明 Picsew P 标志，不再显示白色方形底图。
+设置页按钮“用 Filza 打开图标素材目录”会解析 roothide 的当前动态 `.jbroot-XXXX`，打开实际模块目录：
 
-可在设置页替换磁贴素材：
+```text
+<当前 jbroot>/Library/ControlCenter/Bundles/PicsewCC.bundle/CustomIcons
+```
 
-- 设置 → 控制中心 → Picsew 长截图右侧箭头 → **用 Filza 打开图标素材目录**；
-- 目录：`/var/mobile/Library/Preferences/PicsewCC/`
-- 推荐放入透明的 `Icon@3x.png`（144×144）和 `Icon@2x.png`（96×96）；
-- 也支持 `Glyph@3x.png`、`Glyph@2x.png`、`Icon.png` 等；
-- 替换后 Respring 使磁贴图标刷新。
+支持：
 
-设置页本身也包含无触摸自动停止秒数滑杆（1–120 秒，默认 8 秒）。
+```text
+Icon@3x.png（推荐 144×144 透明 PNG）
+Icon@2x.png（96×96）
+Glyph@3x.png / Glyph@2x.png / Icon.png
+```
+
+替换后 Respring。图标尺寸由设置页滑杆控制，修改后 Respring 生效。
 
 ## 注意
 
-直接启动广播使用 ReplayKit 私有方法，仍需真机验证；设置页控制器使用兼容桩，`PicsewIdle.dylib` 强制注入 SpringBoard 与 Preferences。安装后先卸载旧版，再 Respring。
+直接启动广播使用 ReplayKit 私有方法，需目标设备验证；停止接口依赖私有 ReplayKit。设置页兼容桩和 Preferences 注入已保留。安装前卸载旧版，再 Respring。
