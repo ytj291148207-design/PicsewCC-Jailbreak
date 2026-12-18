@@ -3,7 +3,6 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #import <notify.h>
-#import <AudioToolbox/AudioToolbox.h>
 #import <dlfcn.h>
 #import <string.h>
 #import <stdlib.h>
@@ -31,6 +30,10 @@ static const CGFloat kPCWTileCanvasSize = 56.0;
 
 @protocol PCWRPDaemonProxy <NSObject>
 - (void)stopSystemBroadcastWithHandler:(void (^)(NSError *error))handler;
+@end
+
+@interface CCUIContentModuleContext : NSObject
+- (void)dismissModule;
 @end
 
 static id gPCWModule = nil;
@@ -149,10 +152,6 @@ static UIImage *PCWLoadGlyph(void) {
 
 #pragma mark - Recording state
 
-static void PCWVibrate(void) {
-    AudioServicesPlaySystemSound(kSystemSoundID_Vibrate);
-}
-
 static void PCWSetSelectedProgrammatically(BOOL selected) {
     if (!gPCWModule) return;
     if (![NSThread isMainThread]) {
@@ -179,7 +178,6 @@ static void PCWFinishRecording(void) {
     gPCWStartGeneration++;
     gPCWRecorder = nil;
     PCWSetSelectedProgrammatically(NO);
-    PCWVibrate();
     NSLog(@"[PicsewCC] recording stopped");
 }
 
@@ -195,7 +193,6 @@ static void PCWBeginRecording(void) {
     gPCWRecordingActive = YES;
     gPCWStartPending = NO;
     PCWSetSelectedProgrammatically(YES);
-    PCWVibrate();
     NSLog(@"[PicsewCC] Picsew broadcast started");
 
     // Picsew may end the broadcast itself (Auto End) or the system may stop it
@@ -305,6 +302,7 @@ static void PCWStartPicsewBroadcast(void) {
 @interface PicsewCC : CCUIToggleModule {
     BOOL _selected;
 }
+@property (nonatomic, strong) CCUIContentModuleContext *pcwContext;
 - (void)forceInactive;
 @end
 
@@ -338,6 +336,18 @@ static void PCWStartPicsewBroadcast(void) {
 
 - (UIColor *)selectedColor { return UIColor.systemRedColor; }
 - (BOOL)isSelected { return _selected; }
+
+- (void)setContentModuleContext:(id)context {
+    // Capture the context supplied by CCSupport so a tap can collapse Control Center.
+    _pcwContext = (CCUIContentModuleContext *)context;
+}
+
+- (void)dismissControlCenter {
+    id context = self.pcwContext;
+    if (context && [context respondsToSelector:@selector(dismissModule)]) {
+        ((void (*)(id, SEL))objc_msgSend)(context, @selector(dismissModule));
+    }
+}
 
 - (void)forceInactive {
     _selected = NO;
@@ -373,9 +383,12 @@ static void PCWStartPicsewBroadcast(void) {
 
     if (gPCWRecordingActive || gPCWStartPending) return;
 
+    // Collapse Control Center immediately after the tap, before the 1s launch.
+    dispatch_async(dispatch_get_main_queue(), ^{ [self dismissControlCenter]; });
+
     gPCWStartPending = YES;
     NSUInteger generation = ++gPCWStartGeneration;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (!gPCWStartPending || generation != gPCWStartGeneration) return;
         gPCWStartPending = NO;
         PCWStartPicsewBroadcast();

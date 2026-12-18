@@ -11,7 +11,7 @@ PicsewCC_BUNDLE_EXTENSION = bundle
 PicsewCC_FILES = PicsewCC.m
 PicsewCC_RESOURCE_DIRS = Resources
 PicsewCC_CFLAGS = -fobjc-arc
-PicsewCC_FRAMEWORKS = UIKit CoreGraphics QuartzCore AudioToolbox
+PicsewCC_FRAMEWORKS = UIKit CoreGraphics QuartzCore
 PicsewCC_INSTALL_PATH = /Library/ControlCenter/Bundles
 PicsewCC_LDFLAGS = -Wl,-fixup_chains -Wl,-undefined,dynamic_lookup
 
