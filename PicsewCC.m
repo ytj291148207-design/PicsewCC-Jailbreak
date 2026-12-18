@@ -337,6 +337,7 @@ static void PCWStartPicsewBroadcast(void) {
 @end
 
 @implementation PCWModule
+@synthesize contentModuleContext = _contentModuleContext;
 
 - (instancetype)init {
     self = [super init];
